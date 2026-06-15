@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that relative links in docs resolve
+        run: |
+          status=0
+          while IFS= read -r file; do
+            dir=$(dirname "$file")
+            while IFS= read -r link; do
+              target="${link%%#*}"
+              [ -z "$target" ] && continue
+              case "$target" in http*|mailto:*) continue ;; esac
+              if [ ! -e "$dir/$target" ]; then
+                echo "::error file=$file::broken link: $link"
+                status=1
+              fi
+            done < <(grep -oP '\]\(\K[^)\s]+' "$file" || true)
+          done < <(git ls-files '*.md')
+          exit $status
