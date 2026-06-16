@@ -1,0 +1,61 @@
+# Domain map
+
+Each domain has one owner. The owner reviews changes to its module and answers
+for its tables.
+
+| Domain | Module | Owns | Depends on |
+| --- | --- | --- | --- |
+| Identity | `identity` | users, sessions, roles | none |
+| Customers | `customers` | customers, addresses | identity |
+| Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers |
+| Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
+| Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments |
+| Carriers | `carriers` | carrier accounts, labels, call log | none |
+| Tracking | `tracking` | tracking events, webhook receipts, public tracking links | shipments, carriers |
+| Customer webhooks | `webhooks` | subscriptions, deliveries, dead letters | customers |
+| Billing | `billing` | rate cards, charges, invoices, payments | customers, shipments |
+| Notifications | `notifications` | notifications, preferences, outbound messages | identity |
+| Reporting | `reporting` | daily rollups | reads all |
+| Audit | `audit` | audit log | none |
+| Public API | `public-api` | API keys, idempotency keys | shipments, tracking |
+
+```mermaid
+flowchart TD
+  Identity --> Customers
+  Customers --> Shipments
+  Carriers --> Shipments
+  Shipments --> Warehouses
+  Shipments --> Fleet
+  Shipments --> Tracking
+  Carriers --> Tracking
+  Shipments -.events.-> Webhooks[Customer webhooks]
+  Shipments -.events.-> Billing
+  Shipments -.events.-> Notifications
+  Billing -.events.-> Notifications
+  Shipments -.events.-> Audit
+```
+
+Solid lines are service calls. Dotted lines are domain events.
+
+## Roles
+
+| Role | Accounts it sees | Typical work |
+| --- | --- | --- |
+| `customer` | its own | quotes, bookings, tracking, invoices, webhooks, API keys |
+| `dispatcher` | all | shipments, legs, routes, driver assignments, exceptions |
+| `warehouse` | all, for its warehouse | receiving, putaway, picking, packing |
+| `driver` | none; sees its own route | stops, proof of delivery |
+| `billing` | all | rate cards, charges, invoices, payments |
+| `admin` | all | everything, plus users and queue health |
+
+## Words we use
+
+| Term | Meaning |
+| --- | --- |
+| Shipment | Goods moving from one address to another for one customer |
+| Leg | One part of the journey, moved by one carrier or by our own fleet |
+| Order | A customer's request to send stock that we hold. Packing it creates a shipment |
+| Receipt | Goods arriving at a warehouse |
+| Putaway | Moving received goods from the dock into bins |
+| Stop | One visit on a driver's route, tied to a shipment leg |
+| POD | Proof of delivery: a photo, a signature, or both |
