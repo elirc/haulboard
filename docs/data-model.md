@@ -1,0 +1,114 @@
+# Data model
+
+The Prisma schema in `packages/db/prisma/schema` is the source of truth, with one
+file per domain. This page explains the shape and the conventions.
+
+## Conventions
+
+- **Keys.** UUIDs for anything a user or another system can refer to. Append-only,
+  high-volume tables (`tracking_events`, `stock_movements`, `audit_log`,
+  `outbox_events`) use a `bigint` identity.
+- **References.** People use readable references: `SHP-00012345`, `INV-2026-000123`,
+  `ORD-0004512`. They come from sequences and are unique.
+- **Money.** Integer minor units in `*_cents`, with a `currency` column. Never a float.
+- **Time.** `timestamptz`, stored in UTC. A warehouse has a time zone, used only
+  for display and for daily cut-offs.
+- **Tenancy.** `customer_id` on every row that belongs to a customer, including
+  child tables that are queried on their own.
+- **Deletes.** Business rows are not deleted. They are cancelled, deactivated or
+  revoked, with a timestamp.
+- **Names.** `snake_case` in the database, `camelCase` in code, joined by `@map`.
+
+## Core tables
+
+```mermaid
+erDiagram
+  customers ||--o{ users : has
+  customers ||--o{ customer_addresses : has
+  customers ||--o{ quotes : requests
+  customers ||--o{ shipments : owns
+  quotes ||--o{ quote_options : offers
+  quotes |o--o| shipments : becomes
+  shipments ||--|{ shipment_legs : "moves in"
+  shipments ||--|{ parcels : contains
+  shipments ||--o{ shipment_status_history : records
+  shipments ||--o{ tracking_events : "tracked by"
+  shipment_legs }o--o| carriers : "moved by"
+  shipment_legs ||--o| carrier_labels : has
+```
+
+| Table | Notes |
+| --- | --- |
+| `customers` | Account. `code`, billing terms, currency, status |
+| `users` | One role each. `customer_id` is set only for the `customer` role |
+| `sessions` | Hash of the session token, expiry, last seen |
+| `quotes`, `quote_options` | A quote expires after 7 days. Options hold the price per carrier service |
+| `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
+| `shipment_legs` | Ordered by `sequence`. Moved by a carrier or by our fleet |
+| `parcels` | Weight in grams, size in millimetres |
+| `shipment_status_history` | From, to, source, who, when it happened, when we heard |
+| `tracking_events` | About 10 per shipment. By far the largest table |
+
+## Warehouse tables
+
+```mermaid
+erDiagram
+  warehouses ||--o{ bins : contains
+  customers ||--o{ skus : owns
+  skus ||--o{ stock_levels : "held as"
+  bins ||--o{ stock_levels : holds
+  inbound_receipts ||--|{ inbound_receipt_lines : lists
+  orders ||--|{ order_lines : lists
+  orders ||--o{ pick_tasks : "picked by"
+  stock_levels ||--o{ pick_tasks : "allocated to"
+  orders ||--o{ packages : "packed into"
+  packages }o--o| shipments : "sent as"
+```
+
+`stock_levels` has one row per SKU and bin, with `on_hand` and `reserved`.
+Available stock is `on_hand - reserved`. Both are changed only through
+`StockService`, which also writes a `stock_movements` row, so the sum of the
+movements always equals `on_hand`.
+
+## Fleet tables
+
+`drivers`, `vehicles`, `driver_assignments` (driver, vehicle, day), `routes`
+(day, driver, status), `route_stops` (ordered by `position`, linked to a leg) and
+`proofs_of_delivery` (storage keys for the photo and the signature, recipient
+name, time).
+
+## Integration tables
+
+| Table | Notes |
+| --- | --- |
+| `carriers` | Pronghorn, Tidewater, Kestrel and our own fleet |
+| `carrier_calls` | One row per outbound call: operation, duration, outcome |
+| `inbound_webhook_receipts` | Raw body, headers and processing state of each carrier webhook |
+| `webhook_subscriptions` | Customer URL, event types, signing secret, status |
+| `webhook_deliveries` | One per event and subscription, with attempts and next try |
+| `webhook_dead_letters` | Deliveries that used up their attempts |
+| `outbox_events` | Domain events waiting for the relay |
+| `processed_events` | Consumer and event id, for idempotent consumers |
+
+## Billing, notifications and the rest
+
+`rate_cards`, `rate_card_lines`, `charges`, `invoices`, `invoice_lines`,
+`payments`, `notifications`, `notification_preferences`, `outbound_messages`,
+`api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
+`daily_warehouse_stats`, `feature_flags`.
+
+A charge belongs to one shipment and has a type (`base`, `fuel`, `accessorial`,
+`storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
+issued invoice never changes; corrections are new charges.
+
+## Expected volume
+
+| Table | Rows in the full seed |
+| --- | --- |
+| `customers` | 200 |
+| `warehouses` | 40 |
+| `drivers` | 2,000 |
+| `shipments` | 500,000 |
+| `tracking_events` | 5,000,000 |
+
+Any query or migration on the last two needs a plan for that size.
