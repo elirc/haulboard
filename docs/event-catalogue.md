@@ -1,0 +1,79 @@
+# Event catalogue
+
+Domain events tell other modules that something happened. They are written to
+`outbox_events` in the transaction that made the change, then relayed to one
+BullMQ queue per consumer. See [ADR 0003](adr/0003-transactional-outbox.md).
+
+Delivery is **at least once** and order is **not guaranteed**. Consumers must be
+idempotent.
+
+## Envelope
+
+```json
+{
+  "id": "184467",
+  "type": "shipment.status_changed",
+  "version": 1,
+  "occurredAt": "2026-07-14T09:31:07.000Z",
+  "customerId": "0b0f3a7e-6a39-4d0b-9c39-0f5a5b8f7e11",
+  "aggregate": { "type": "shipment", "id": "5f6c3c1e-3c53-4a53-9d0c-0b2f0f0a7d10" },
+  "correlationId": "req_8Zk2",
+  "payload": {}
+}
+```
+
+Adding an optional payload field keeps the version. Removing or renaming one, or
+changing its meaning, needs a new version, published next to the old one until
+every consumer has moved.
+
+## Events
+
+| Event | Published by | Payload | Consumers |
+| --- | --- | --- | --- |
+| `shipment.created` | shipments | reference, origin, destination | audit |
+| `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications, audit |
+| `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting |
+| `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
+| `shipment.exception` | shipments | reason, legId | webhooks, notifications |
+| `shipment.cancelled` | shipments | reason, cancelledBy | carriers (void label), billing, webhooks |
+| `tracking.event_recorded` | tracking | code, location, occurredAt | shipments |
+| `stop.completed` | fleet | stopId, legId, podId | shipments, tracking |
+| `stop.failed` | fleet | stopId, legId, reason | shipments, notifications |
+| `receipt.completed` | warehouses | receiptId, discrepancies | notifications, billing |
+| `order.packed` | warehouses | orderId, packages | shipments |
+| `order.dispatched` | warehouses | orderId, shipmentIds | webhooks, reporting |
+| `stock.low` | warehouses | skuId, available, threshold | notifications |
+| `invoice.issued` | billing | invoiceId, totalCents, dueDate | notifications, webhooks |
+| `invoice.paid` | billing | invoiceId, paidAt | notifications |
+| `webhook.dead_lettered` | webhooks | deliveryId, subscriptionId, lastError | notifications |
+
+## What customers can subscribe to
+
+Customer webhooks expose part of the list under stable public names:
+`shipment.booked`, `shipment.status_changed`, `shipment.delivered`,
+`shipment.exception`, `shipment.cancelled`, `order.dispatched` and
+`invoice.issued`.
+
+The public body is not the internal envelope. It carries `id`, `type`,
+`createdAt` and `data`, and it is signed:
+
+```
+X-Haulboard-Signature: t=1784021467,v1=<hex hmac-sha256 of "t.body">
+X-Haulboard-Delivery: <delivery id, the same on every retry>
+```
+
+Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
+12 hours, with jitter. After that the delivery moves to `webhook_dead_letters`.
+
+## Queues
+
+| Queue | Producer | Purpose |
+| --- | --- | --- |
+| `outbox-relay` | repeatable job | Moves outbox rows to consumer queues |
+| `events.<consumer>` | relay | One per consumer in the table above |
+| `carrier-labels` | events | Buys and voids labels |
+| `carrier-polling` | repeatable job | Polls carriers that have no webhooks |
+| `inbound-webhooks` | API | Processes stored carrier webhook receipts |
+| `webhook-delivery` | events | Sends customer webhooks |
+| `messages` | notifications | Mock email and SMS |
+| `rollups` | repeatable job | Daily reporting figures |

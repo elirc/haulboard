@@ -1,0 +1,71 @@
+# Shipment state machine
+
+A shipment has one status. It changes only through
+`ShipmentStatusService.transition()`, which checks the table below, writes the
+history row and records the domain event in the same transaction.
+
+```mermaid
+stateDiagram-v2
+  [*] --> created
+  created --> booked
+  created --> cancelled
+  booked --> picked_up
+  booked --> cancelled
+  booked --> exception
+  picked_up --> in_transit
+  picked_up --> exception
+  in_transit --> out_for_delivery
+  in_transit --> exception
+  out_for_delivery --> delivered
+  out_for_delivery --> in_transit
+  out_for_delivery --> exception
+  exception --> in_transit
+  exception --> out_for_delivery
+  exception --> delivered
+  exception --> cancelled
+  delivered --> [*]
+  cancelled --> [*]
+```
+
+| Status | Meaning | Usually set by |
+| --- | --- | --- |
+| `created` | Saved, not yet committed to a carrier | customer or dispatcher |
+| `booked` | Price accepted, label requested | customer or dispatcher |
+| `picked_up` | The first leg has the goods | carrier event or driver |
+| `in_transit` | Moving, or waiting between legs | carrier event |
+| `out_for_delivery` | On the vehicle for the final stop | carrier event or driver |
+| `delivered` | Handed over. Final | carrier event or proof of delivery |
+| `exception` | Something needs a person: failed attempt, damage, loss, address problem | carrier event, driver or staff |
+| `cancelled` | Stopped before delivery. Final | customer (until pickup) or dispatcher |
+
+## Skipped steps
+
+Carriers miss scans. A forward jump, such as `booked` straight to
+`out_for_delivery`, is allowed when it comes from a carrier event. The history
+records the jump and does not invent the missing steps. People cannot skip steps
+from the web app.
+
+## Events that arrive late or twice
+
+- Every tracking event is stored with two times: `occurred_at` (what the carrier
+  says) and `received_at` (when we heard about it).
+- An event is unique by carrier and carrier event key. A repeat is acknowledged
+  and ignored.
+- An event only changes the status if its `occurred_at` is later than the event
+  that set the current status. An older event still appears in the timeline, in
+  its correct place.
+- `delivered` and `cancelled` are final. Only a dispatcher can reopen a delivered
+  shipment, by raising an exception, and that is audited.
+
+## Multi-leg shipments
+
+Each leg has its own status, using the same names. The shipment's status follows
+its legs:
+
+- `picked_up` when the first leg is picked up;
+- `in_transit` while any leg other than the last is moving, and between legs;
+- `out_for_delivery` and `delivered` only from the last leg;
+- `exception` when any leg has one.
+
+A first leg reporting "delivered" means it reached the hand-over point. It must
+not mark the shipment delivered.
