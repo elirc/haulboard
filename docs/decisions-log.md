@@ -1,0 +1,12 @@
+# Decisions log
+
+Smaller decisions made while building, newest last. Anything expensive to reverse
+belongs in an [ADR](adr/README.md) instead.
+
+| # | Date | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | 15 Jun | The team merges into `develop`; `main` only takes release PRs | `main` needs an approving review, and GitHub does not let an account approve its own PRs. The whole simulated team shares one account |
+| 2 | 15 Jun | Reviews are left as PR comments that name the reviewer | Same reason: a formal approval needs a second account |
+| 3 | 15 Jun | NestJS 11, TypeScript 5.9, Prisma 7 | NestJS 12 ships as ES modules only, and parts of our test and lint tooling do not support newer TypeScript yet |
+| 4 | 16 Jun | Host ports 5470, 6470, 3400, 5400 and 4701 to 4703 | They rarely collide with other local projects |
+| 5 | 16 Jun | Tests can run jobs in memory; CI also runs them on real Redis | Contributors without Docker can still run most of the suite |
