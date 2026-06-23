@@ -32,7 +32,7 @@ flowchart LR
   Worker --> PG
   Worker --> Redis[(Redis)]
   API --> Redis
-  API -->|rates, labels| Carriers
+  API -->|rates| Carriers
   Worker -->|polling, labels| Carriers
   Worker -->|signed webhooks| Customer
 ```
@@ -94,6 +94,11 @@ checklist for reviews.
 - Verify the signature over the raw body before parsing it.
 - Store the receipt, answer 2xx quickly, and process in a job.
 - Expect duplicates and out-of-order delivery. Both are normal.
+
+**Addresses that customers give us**
+
+- Webhook URLs must be public `https` addresses in production. We refuse private and
+  local addresses, check again when we connect, and do not follow redirects.
 
 ## Tenancy
 
