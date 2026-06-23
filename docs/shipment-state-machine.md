@@ -23,6 +23,7 @@ stateDiagram-v2
   exception --> out_for_delivery
   exception --> delivered
   exception --> cancelled
+  delivered --> exception: dispatcher only
   delivered --> [*]
   cancelled --> [*]
 ```
@@ -41,7 +42,8 @@ stateDiagram-v2
 ## Skipped steps
 
 Carriers miss scans. A forward jump, such as `booked` straight to
-`out_for_delivery`, is allowed when it comes from a carrier event. The history
+`out_for_delivery`, is allowed when it comes from a carrier event, a started route
+or a completed stop. The history
 records the jump and does not invent the missing steps. People cannot skip steps
 from the web app.
 
@@ -51,9 +53,13 @@ from the web app.
   says) and `received_at` (when we heard about it).
 - An event is unique by carrier and carrier event key. A repeat is acknowledged
   and ignored.
-- An event only changes the status if its `occurred_at` is later than the event
-  that set the current status. An older event still appears in the timeline, in
-  its correct place.
+- Event times are compared per leg, with `shipment_legs.status_occurred_at`. An
+  event changes the leg's status if it is later, or if it has the same time and is
+  a later step. Any other event only appears in the timeline, in its correct place.
+- A carrier's `delivered` also clears an `exception`, even when its time is older.
+  The goods have arrived, whatever we thought was wrong.
+- An event more than 15 minutes in the future is recorded and does not change the
+  status.
 - `delivered` and `cancelled` are final. Only a dispatcher can reopen a delivered
   shipment, by raising an exception, and that is audited.
 

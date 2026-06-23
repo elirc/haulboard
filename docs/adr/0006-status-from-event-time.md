@@ -11,9 +11,13 @@ back to "in transit".
 ## Decision
 
 Keep every event with `occurred_at` and `received_at`. Identify an event by
-carrier and carrier event key, with a unique constraint. Change the status only
-when `occurred_at` is later than `shipments.status_occurred_at` and the state
-machine allows it.
+carrier and carrier event key, with a unique constraint.
+
+Compare times per leg, with `shipment_legs.status_occurred_at`. An event changes
+the leg's status when the state machine allows it and the event is later, or has
+the same time and is a later step. A carrier's `delivered` also clears an
+`exception`, even when its time is older. The shipment's status then follows its
+legs.
 
 For carriers that send no event id, build the key from the fields that identify
 the scan.
