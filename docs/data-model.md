@@ -44,7 +44,7 @@ erDiagram
 | `sessions` | Hash of the session token, expiry, last seen |
 | `quotes`, `quote_options` | A quote expires after 7 days. Options hold the price per carrier service |
 | `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
-| `shipment_legs` | Ordered by `sequence`. Moved by a carrier or by our fleet |
+| `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet |
 | `parcels` | Weight in grams, size in millimetres |
 | `shipment_status_history` | From, to, source, who, when it happened, when we heard |
 | `tracking_events` | About 10 per shipment. By far the largest table |
@@ -97,7 +97,7 @@ name, time).
 `api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
 `daily_warehouse_stats`, `feature_flags`.
 
-A charge belongs to one shipment and has a type (`base`, `fuel`, `accessorial`,
+A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
 `storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
 issued invoice never changes; corrections are new charges.
 
