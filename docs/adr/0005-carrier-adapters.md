@@ -9,10 +9,18 @@ they fail. One answers HTTP 200 for errors.
 
 ## Decision
 
-Define a `CarrierAdapter` port: `getRates`, `createLabel`, `voidLabel`,
-`fetchTracking`. Each adapter translates to our types and raises one of a few
+Define a `CarrierAdapter` port: `getRates`, `createLabel`, `fetchLabel`,
+`voidLabel`, `fetchTracking`. `createLabel` returns the tracking number and says
+whether the label is `ready` or `pending`. We save the number before asking for the
+label. Each adapter translates to our types and raises one of a few
 errors: `CarrierTimeout`, `CarrierUnavailable`, `CarrierRateLimited`,
-`CarrierRejected`. Only the first three may be retried.
+`CarrierRejected`.
+
+The first three are temporary. The shared client repeats reads by itself. It
+repeats a write only when the carrier makes that safe: Pronghorn by
+`Idempotency-Key`, Tidewater by `reference` (one per leg, because a repeated
+reference returns the first booking). For Kestrel, the adapter calls
+`parcels.find` first.
 
 A shared HTTP client gives adapters timeouts, retries with backoff, a circuit
 breaker per carrier, and the call log.
