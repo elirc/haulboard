@@ -49,7 +49,8 @@ There are no webhooks. Ask for up to 50 pro numbers at a time:
 </TrackResponse>
 ```
 
-- `at` and `since` are local time in `America/Chicago`, with no offset.
+- `at` and `since` are local time in `America/Chicago`, with no offset. When the
+  clocks go back, one hour happens twice. We read it as the first of the two.
 - `since` filters by when Tidewater recorded the event, not by `at`. An event
   scanned offline can appear hours later with an old `at`.
 - Events come in no particular order.

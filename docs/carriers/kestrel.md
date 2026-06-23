@@ -16,6 +16,7 @@ token and share it.
 | --- | --- | --- |
 | `rates.list` | `from`, `to`, `parcels` | `[{ "product": "SAMEDAY", "price": "18.40", "currency": "USD", "etaHours": 6 }]` |
 | `parcels.create` | `product`, `from`, `to`, `parcels`, `clientRef` | `{ "parcelRef": "KC-7F3K9Q", "state": "REGISTERED" }` |
+| `parcels.find` | `clientRef` | the same as `parcels.create`, or `null` when nothing matches |
 | `parcels.label` | `parcelRef` | `{ "format": "PDF", "content": "<base64>" }` |
 | `parcels.cancel` | `parcelRef` | `{ "state": "CANCELLED" }` |
 | `parcels.track` | `parcelRef` | `{ "scans": [ … ] }` |
