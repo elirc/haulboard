@@ -1,0 +1,9 @@
+dist
+build
+coverage
+pnpm-lock.yaml
+**/src/generated
+playwright-report
+test-results
+docs/**/*.md
+docs/**/*.log
