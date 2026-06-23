@@ -32,13 +32,16 @@ every consumer has moved.
 | --- | --- | --- | --- |
 | `shipment.created` | shipments | reference, origin, destination | audit |
 | `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications, audit |
-| `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting |
+| `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting, audit |
 | `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
 | `shipment.exception` | shipments | reason, legId | webhooks, notifications |
-| `shipment.cancelled` | shipments | reason, cancelledBy | carriers (void label), billing, webhooks |
-| `tracking.event_recorded` | tracking | code, location, occurredAt | shipments |
-| `stop.completed` | fleet | stopId, legId, podId | shipments, tracking |
-| `stop.failed` | fleet | stopId, legId, reason | shipments, notifications |
+| `shipment.cancelled` | shipments | reason, cancelledBy | carriers (void label), billing, webhooks, notifications |
+| `label.ready` | carriers | shipmentId, legId, trackingNumber | shipments, notifications |
+| `label.failed` | carriers | shipmentId, legId, operation (buy or void), reason | shipments, notifications |
+| `tracking.event_recorded` | tracking | shipmentId, legId, status (ours, or null), location, occurredAt, receivedAt | shipments |
+| `route.started` | fleet | routeId, startedAt, stops (stopId, legId, kind) | shipments |
+| `stop.completed` | fleet | stopId, legId, kind, completedAt, podId | shipments, tracking |
+| `stop.failed` | fleet | stopId, legId, kind, failedAt, reason | shipments, notifications |
 | `receipt.completed` | warehouses | receiptId, discrepancies | notifications, billing |
 | `order.packed` | warehouses | orderId, packages | shipments |
 | `order.dispatched` | warehouses | orderId, shipmentIds | webhooks, reporting |
@@ -46,6 +49,20 @@ every consumer has moved.
 | `invoice.issued` | billing | invoiceId, totalCents, dueDate | notifications, webhooks |
 | `invoice.paid` | billing | invoiceId, paidAt | notifications |
 | `webhook.dead_lettered` | webhooks | deliveryId, subscriptionId, lastError | notifications |
+
+### Notes
+
+- **One change, sometimes two events.** Every transition publishes
+  `shipment.status_changed`. Reaching `booked`, `delivered`, `exception` or
+  `cancelled` also publishes its own event, in the same transaction. A consumer
+  listed for both acts on the specific one and ignores the matching
+  `status_changed`. A customer who subscribes to both receives both.
+- **Labels.** A failed `buy` moves the shipment to `exception`. A failed `void`
+  leaves it `cancelled` and tells a dispatcher.
+- **Delivered twice.** A dispatcher can reopen a delivered shipment, so
+  `shipment.delivered` can be published twice for real. Billing creates a
+  shipment's delivery charges once.
+- **Stops.** `kind` is `pickup` or `delivery`.
 
 ## What customers can subscribe to
 
@@ -55,7 +72,9 @@ Customer webhooks expose part of the list under stable public names:
 `invoice.issued`.
 
 The public body is not the internal envelope. It carries `id`, `type`,
-`createdAt` and `data`, and it is signed:
+`createdAt` and `data`. The `id` is a UUID that belongs to the event, not our
+internal outbox number, and is the same for every subscription. Each try is signed
+again with a new time, because retries run for hours:
 
 ```
 X-Haulboard-Signature: t=1784021467,v1=<hex hmac-sha256 of "t.body">
