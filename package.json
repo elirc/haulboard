@@ -1,0 +1,36 @@
+{
+  "name": "haulboard",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "pnpm -r --workspace-concurrency=2 run build",
+    "build:packages": "pnpm --workspace-concurrency=1 --filter \"./packages/*\" run build",
+    "typecheck": "pnpm -r --workspace-concurrency=2 run typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r --workspace-concurrency=1 run test",
+    "test:int": "pnpm -r --workspace-concurrency=1 run test:int",
+    "db:migrate": "pnpm --filter @haulboard/db run migrate",
+    "db:seed": "pnpm --filter @haulboard/db run seed",
+    "dev": "pnpm --parallel --filter \"./apps/**\" run dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@swc/core": "^1.13.5",
+    "@swc/jest": "0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.18.0",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^16.4.0",
+    "jest": "30.5.2",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

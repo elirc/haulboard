@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/api
+  - apps/web
+  - apps/carriers/*
+  - e2e
