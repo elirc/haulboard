@@ -1,0 +1,79 @@
+import type { ShipmentStatus } from './shipment-status';
+
+export type StopKind = 'pickup' | 'delivery';
+
+/** Payloads of every domain event. See docs/event-catalogue.md. */
+export interface DomainEventPayloads {
+  'shipment.created': { reference: string };
+  'shipment.booked': { reference: string; legIds: string[]; serviceLevel: string };
+  'shipment.status_changed': {
+    reference: string;
+    from: ShipmentStatus;
+    to: ShipmentStatus;
+    occurredAt: string;
+    source: string;
+  };
+  'shipment.delivered': {
+    reference: string;
+    deliveredAt: string;
+    legIds: string[];
+    promisedDate: string | null;
+  };
+  'shipment.exception': { reference: string; reason: string; legId: string | null };
+  'shipment.cancelled': { reference: string; reason: string | null; cancelledBy: string | null };
+  'label.ready': { shipmentId: string; legId: string; trackingNumber: string };
+  'label.failed': {
+    shipmentId: string;
+    legId: string;
+    operation: 'buy' | 'void';
+    reason: string;
+  };
+  'tracking.event_recorded': {
+    shipmentId: string;
+    legId: string | null;
+    /** Our status, or null when the carrier's code does not map to one. */
+    status: ShipmentStatus | null;
+    location: string | null;
+    occurredAt: string;
+    receivedAt: string;
+  };
+  'route.started': {
+    routeId: string;
+    startedAt: string;
+    stops: { stopId: string; legId: string; kind: StopKind }[];
+  };
+  'stop.completed': {
+    stopId: string;
+    legId: string;
+    kind: StopKind;
+    completedAt: string;
+    podId: string | null;
+  };
+  'stop.failed': {
+    stopId: string;
+    legId: string;
+    kind: StopKind;
+    failedAt: string;
+    reason: string;
+  };
+  'receipt.completed': { receiptId: string; warehouseId: string; discrepancies: number };
+  'order.packed': { orderId: string; packageIds: string[] };
+  'order.dispatched': { orderId: string; shipmentIds: string[] };
+  'stock.low': { skuId: string; available: number; threshold: number };
+  'invoice.issued': { invoiceId: string; number: string; totalCents: number; dueDate: string };
+  'invoice.paid': { invoiceId: string; number: string; paidAt: string };
+  'webhook.dead_lettered': { deliveryId: string; subscriptionId: string; lastError: string };
+}
+
+export type DomainEventType = keyof DomainEventPayloads;
+
+export interface DomainEvent<T extends DomainEventType = DomainEventType> {
+  id: string;
+  type: T;
+  version: number;
+  occurredAt: string;
+  customerId: string | null;
+  aggregate: { type: string; id: string };
+  correlationId: string | null;
+  payload: DomainEventPayloads[T];
+}
