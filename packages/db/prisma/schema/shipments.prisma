@@ -1,0 +1,148 @@
+enum ShipmentStatus {
+  created
+  booked
+  picked_up
+  in_transit
+  out_for_delivery
+  delivered
+  exception
+  cancelled
+
+  @@map("shipment_status")
+}
+
+enum ServiceLevel {
+  economy
+  standard
+  express
+  same_day
+
+  @@map("service_level")
+}
+
+model Quote {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId   String       @map("customer_id") @db.Uuid
+  origin       Json
+  destination  Json
+  parcels      Json
+  serviceLevel ServiceLevel @default(standard) @map("service_level")
+  expiresAt    DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById  String?      @map("created_by_id") @db.Uuid
+
+  customer Customer      @relation(fields: [customerId], references: [id])
+  options  QuoteOption[]
+  shipment Shipment?
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("quotes")
+}
+
+model QuoteOption {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quoteId        String @map("quote_id") @db.Uuid
+  carrierId      String @map("carrier_id")
+  carrierService String @map("carrier_service")
+  /// What the carrier charges us.
+  costCents      Int    @map("cost_cents")
+  /// What we charge the customer.
+  priceCents     Int    @map("price_cents")
+  currency       String @default("USD") @db.Char(3)
+  transitHours   Int    @map("transit_hours")
+
+  quote   Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  carrier Carrier @relation(fields: [carrierId], references: [id])
+
+  @@index([quoteId])
+  @@map("quote_options")
+}
+
+model Shipment {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference        String         @unique @default(dbgenerated("'SHP-' || lpad(nextval('shipment_reference_seq')::text, 8, '0')"))
+  customerId       String         @map("customer_id") @db.Uuid
+  quoteId          String?        @unique @map("quote_id") @db.Uuid
+  status           ShipmentStatus @default(created)
+  /// Event time of whatever set the current status. See ADR 0006.
+  statusOccurredAt DateTime       @default(now()) @map("status_occurred_at") @db.Timestamptz(3)
+  serviceLevel     ServiceLevel   @default(standard) @map("service_level")
+  origin           Json
+  destination      Json
+  customerRef      String?        @map("customer_ref")
+  priceCents       Int?           @map("price_cents")
+  currency         String         @default("USD") @db.Char(3)
+  promisedAt       DateTime?      @map("promised_at") @db.Timestamptz(3)
+  estimatedAt      DateTime?      @map("estimated_at") @db.Timestamptz(3)
+  bookedAt         DateTime?      @map("booked_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?      @map("delivered_at") @db.Timestamptz(3)
+  createdById      String?        @map("created_by_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer       Customer                @relation(fields: [customerId], references: [id])
+  quote          Quote?                  @relation(fields: [quoteId], references: [id])
+  legs           ShipmentLeg[]
+  parcels        Parcel[]
+  history        ShipmentStatusHistory[]
+  trackingEvents TrackingEvent[]
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("shipments")
+}
+
+model ShipmentLeg {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shipmentId     String         @map("shipment_id") @db.Uuid
+  sequence       Int
+  carrierId      String         @map("carrier_id")
+  carrierService String?        @map("carrier_service")
+  trackingNumber String?        @map("tracking_number")
+  status         ShipmentStatus @default(created)
+  statusOccurredAt DateTime     @default(now()) @map("status_occurred_at") @db.Timestamptz(3)
+  origin         Json
+  destination    Json
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+  carrier  Carrier  @relation(fields: [carrierId], references: [id])
+
+  @@unique([shipmentId, sequence])
+  @@unique([carrierId, trackingNumber])
+  @@map("shipment_legs")
+}
+
+model Parcel {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shipmentId  String  @map("shipment_id") @db.Uuid
+  weightGrams Int     @map("weight_grams")
+  lengthMm    Int     @map("length_mm")
+  widthMm     Int     @map("width_mm")
+  heightMm    Int     @map("height_mm")
+  description String?
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId])
+  @@map("parcels")
+}
+
+model ShipmentStatusHistory {
+  id         BigInt         @id @default(autoincrement())
+  shipmentId String         @map("shipment_id") @db.Uuid
+  fromStatus ShipmentStatus @map("from_status")
+  toStatus   ShipmentStatus @map("to_status")
+  /// "carrier:pronghorn", "driver", "user" or "system"
+  source     String
+  reason     String?
+  actorId    String?        @map("actor_id") @db.Uuid
+  occurredAt DateTime       @map("occurred_at") @db.Timestamptz(3)
+  recordedAt DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId, occurredAt])
+  @@map("shipment_status_history")
+}

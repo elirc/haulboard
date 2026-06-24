@@ -1,0 +1,22 @@
+model TrackingEvent {
+  id          BigInt          @id @default(autoincrement())
+  shipmentId  String          @map("shipment_id") @db.Uuid
+  legId       String?         @map("leg_id") @db.Uuid
+  carrierId   String          @map("carrier_id")
+  /// Identifies the event at the carrier. See ADR 0006.
+  eventKey    String          @map("event_key")
+  /// The carrier's own code, kept for support questions.
+  code        String
+  status      ShipmentStatus?
+  description String?
+  city        String?
+  region      String?
+  occurredAt  DateTime        @map("occurred_at") @db.Timestamptz(3)
+  receivedAt  DateTime        @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+  carrier  Carrier  @relation(fields: [carrierId], references: [id])
+
+  @@unique([carrierId, eventKey])
+  @@map("tracking_events")
+}
