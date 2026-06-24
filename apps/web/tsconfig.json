@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "isolatedModules": true,
+    "declaration": false,
+    "noEmit": true,
+    "types": ["vite/client", "jest", "node"]
+  },
+  "include": ["src", "test", "vite.config.ts"]
+}

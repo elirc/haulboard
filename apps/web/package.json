@@ -1,0 +1,30 @@
+{
+  "name": "@haulboard/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@haulboard/contracts": "workspace:*",
+    "@tanstack/react-query": "5.108.9",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "react-router": "7.18.8"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "6.10.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.1.17",
+    "@types/react-dom": "19.1.11",
+    "@vitejs/plugin-react": "5.2.0",
+    "jest-environment-jsdom": "30.5.2",
+    "vite": "7.3.8"
+  }
+}
