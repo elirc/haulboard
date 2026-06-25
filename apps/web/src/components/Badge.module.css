@@ -1,0 +1,39 @@
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: var(--text-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.neutral {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.active {
+  background: var(--accent-tint);
+  color: var(--accent-dark);
+}
+
+.good {
+  background: var(--good-tint);
+  color: var(--good);
+}
+
+.warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+/* Solid, so that it stands out in a long table. */
+.bad {
+  background: var(--bad);
+  color: var(--surface);
+}
+
+.muted {
+  color: var(--ink-soft);
+}

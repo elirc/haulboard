@@ -1,0 +1,80 @@
+.button {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.button[aria-busy='true']::before {
+  width: 0.875em;
+  height: 0.875em;
+  border: 2px solid currentcolor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: '';
+  animation: turn 0.8s linear infinite;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+  color: var(--surface);
+}
+
+.secondary {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.danger {
+  background: var(--bad);
+  color: var(--surface);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--bad-dark);
+  color: var(--surface);
+}
+
+.quiet {
+  background: transparent;
+  color: var(--accent);
+}
+
+.quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--accent-dark);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
