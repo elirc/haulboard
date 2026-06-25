@@ -72,5 +72,25 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  # Mock carriers. FAIL_* sets how they misbehave: see docs/carriers/README.md
+  pronghorn:
+    <<: *server
+    environment:
+      PRONGHORN_WEBHOOK_URL: ${CARRIER_WEBHOOK_BASE:-http://api:3400}/webhooks/carriers/pronghorn
+    command: ['node', 'apps/carriers/pronghorn/dist/main.js']
+    ports: ['4701:4701']
+    # So that it can reach an API that runs from source, outside Docker.
+    extra_hosts: ['host.docker.internal:host-gateway']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4701/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 20
+
 volumes:
   postgres-data:

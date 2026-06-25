@@ -47,7 +47,7 @@ from source:
 
 ```bash
 cp .env.example .env
-docker compose up --detach postgres redis
+docker compose up --detach postgres redis pronghorn
 pnpm install
 pnpm build:packages
 pnpm db:migrate && pnpm db:seed
@@ -56,4 +56,5 @@ pnpm dev
 
 Read [the architecture](docs/architecture.md) next, then the
 [domain map](docs/domain-map.md). [CONTRIBUTING](CONTRIBUTING.md) explains how we
-work.
+work. The [mock carriers](docs/carriers/README.md) can be slow, fail or repeat
+themselves when you ask them to.

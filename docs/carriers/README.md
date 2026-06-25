@@ -29,15 +29,65 @@ control API while it runs. The control API is for development and tests only.
 | `outOfOrderRate` | `FAIL_OUT_OF_ORDER` | Share of tracking events held back and sent after the next one |
 | `seed` | `FAIL_SEED` | Seed for the random numbers, so a run can be repeated |
 
-Rates are between 0 and 1. All of them are 0 by default.
+Rates are between 0 and 1. All of them are 0 by default. `GET /health` and the
+control API never fail on purpose.
+
+- **Order.** The rate limit comes first, then timeouts, then errors. They apply to
+  every call, whether the request is valid or not.
+- **Timeouts.** Half of the calls that are never answered did their work first. The
+  caller cannot know which half.
+- **Seed.** The same seed and the same calls in the same order fail in the same
+  places. Calls and events draw from separate numbers, so an extra poll does not
+  change which events are repeated. Tracking numbers and event ids ignore the seed:
+  a restarted carrier must not repeat numbers that are already in our database.
+- **Out of order.** An event is held back until the parcel has a newer one, or for 5
+  seconds when nothing follows.
+
+## Control API
 
 ```
-GET  /__control/state       current settings and counters
-PUT  /__control/failures    change settings (partial)
+GET  /__control/state       current settings, counters and parcels
+PUT  /__control/failures    change settings (partial). Giving a seed starts it again
 POST /__control/advance     { "trackingNumber": "...", "to": "DELIVERED" }  move a parcel along
-POST /__control/reset       settings and parcels back to the start
+POST /__control/reset       settings back to the start, no parcels, no waiting webhooks
 ```
 
 `advance` moves a parcel through every step up to `to`, producing the events that
 a real carrier would. Webhook carriers send them. Tidewater keeps them for the
 next poll.
+
+- `trackingNumber` is the carrier's own number and `to` one of its own statuses,
+  from the table on its page.
+- A failed attempt or damage sends the parcel back to the depot near the receiver.
+  Advance it again to go on from there. Lost and delivered parcels do not move.
+- The steps are spread over the time since the last event, so the last one happens
+  now. Events of one parcel are at least a second apart. A parcel that is delivered
+  right after booking therefore ends a few seconds in the future.
+
+To try a bad day by hand:
+
+```bash
+curl -X PUT localhost:4701/__control/failures -d '{ "errorRate": 0.3, "duplicateEventRate": 0.5 }'
+```
+
+To start with one, add the `FAIL_*` variables to the carrier in `docker-compose.yml`.
+
+## In tests
+
+Every carrier is also a package that starts the real mock inside the test process,
+on a free port:
+
+```ts
+import { startPronghorn } from '@haulboard/carrier-pronghorn';
+
+const pronghorn = await startPronghorn({ failures: { timeoutRate: 1 } });
+// Point the adapter at pronghorn.url, then:
+pronghorn.control.setFailures({ timeoutRate: 0 });
+pronghorn.control.sendWebhooksTo(`${apiUrl}/webhooks/carriers/pronghorn`);
+pronghorn.control.advance(trackingNumber, 'DELIVERED');
+await pronghorn.control.flush(); // every webhook is delivered or given up
+await pronghorn.close();
+```
+
+`control` has the same actions as the HTTP API. `now` in the options replaces the
+carrier's clock, and `webhooks.retryDelaysMs` shortens its retries.
