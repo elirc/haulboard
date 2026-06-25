@@ -1,0 +1,30 @@
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { recheckSession } from '../session/session';
+import { RequestError } from './client';
+
+const RETRIES = 2;
+
+export function createQueryClient(): QueryClient {
+  // Any answer of 401 may mean that the session ended, whichever page asked.
+  const onError = (error: unknown) => {
+    if (error instanceof RequestError && error.status === 401) recheckSession(client);
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        retry: (failures, error) => failures < RETRIES && mayRecover(error),
+      },
+      // Writes are never repeated by themselves: the first one may have gone through.
+      mutations: { retry: false },
+    },
+  });
+  return client;
+}
+
+/** A refusal stays a refusal. A lost connection or a server fault may pass. */
+function mayRecover(error: unknown): boolean {
+  return error instanceof RequestError && (error.status === null || error.status >= 500);
+}

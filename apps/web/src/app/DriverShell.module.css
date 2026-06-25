@@ -1,0 +1,38 @@
+/* Fields, buttons and tables inside pick these sizes up by themselves. */
+.layout {
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.125rem;
+  --control: 3rem;
+  --row: 0.875rem;
+
+  font-size: var(--text-m);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.brand,
+.brand:hover {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.main {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+}

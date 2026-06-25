@@ -1,0 +1,144 @@
+.layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.brand,
+.brand:hover {
+  color: var(--accent);
+  font-size: var(--text-l);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.menuButton {
+  display: none;
+}
+
+.menu {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nav {
+  display: grid;
+  flex: 1;
+  gap: var(--space-3);
+  align-content: start;
+  padding-bottom: var(--space-4);
+  overflow-y: auto;
+}
+
+.group {
+  padding: var(--space-1) var(--space-4);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) - 3px);
+  border-left: 3px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.link:focus-visible {
+  outline-offset: -2px;
+}
+
+.link[aria-current='page'] {
+  border-left-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.account {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.role {
+  margin-bottom: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+
+.role::first-letter {
+  text-transform: uppercase;
+}
+
+.main {
+  padding: var(--space-6);
+}
+
+/* Tablets and phones: the side becomes a bar at the top. */
+@media (max-width: 60rem) {
+  .layout {
+    display: block;
+  }
+
+  .side {
+    position: static;
+    display: block;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bar {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .menuButton {
+    display: block;
+  }
+
+  .menu {
+    display: none;
+  }
+
+  .open {
+    display: block;
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}
