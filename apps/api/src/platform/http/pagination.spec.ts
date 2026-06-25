@@ -1,0 +1,36 @@
+import { afterCursor, decodeCursor, encodeCursor, toPage } from './pagination';
+
+const row = (id: string, minute: number) => ({
+  id,
+  createdAt: new Date(Date.UTC(2026, 5, 1, 12, minute)),
+});
+
+describe('pagination', () => {
+  it('reads back its own cursors', () => {
+    const cursor = { id: 'abc', createdAt: new Date('2026-06-01T12:00:00.123Z') };
+    expect(decodeCursor(encodeCursor(cursor))).toEqual(cursor);
+  });
+
+  it('has a next cursor only when there is another row', () => {
+    const rows = [row('c', 3), row('b', 2), row('a', 1)];
+    expect(toPage(rows, 3).nextCursor).toBeNull();
+
+    const page = toPage(rows, 2);
+    expect(page.items.map((r) => r.id)).toEqual(['c', 'b']);
+    expect(decodeCursor(page.nextCursor!).id).toBe('b');
+  });
+
+  it('uses the id to break ties', () => {
+    const cursor = encodeCursor(row('b', 2));
+    expect(afterCursor(cursor)).toEqual({
+      OR: [
+        { createdAt: { lt: row('b', 2).createdAt } },
+        { createdAt: row('b', 2).createdAt, id: { lt: 'b' } },
+      ],
+    });
+  });
+
+  it('rejects a cursor it did not make', () => {
+    expect(() => decodeCursor('nonsense')).toThrow('Unknown cursor');
+  });
+});
