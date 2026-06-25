@@ -1,0 +1,21 @@
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4);
+}
+
+.links {
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+}
+
+.link:hover {
+  background: var(--hover);
+}

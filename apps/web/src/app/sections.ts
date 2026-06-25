@@ -1,0 +1,10 @@
+import type { Section } from './section';
+
+/**
+ * Every section of the app. A feature exports its sections from
+ * `src/features/<domain>/sections.ts` and adds one line here. Within a group,
+ * the navigation follows this order.
+ */
+export const sections: Section[] = [
+  // ...shipmentSections,
+];
