@@ -1,0 +1,11 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from './config/config.module';
+import { IdentityModule } from './modules/identity/identity.module';
+import { OpsModule } from './modules/ops/ops.module';
+import { PlatformModule } from './platform/platform.module';
+
+/** Loaded by both processes. The worker starts the processors, the API does not. */
+@Module({
+  imports: [ConfigModule, PlatformModule, IdentityModule, OpsModule],
+})
+export class AppModule {}
