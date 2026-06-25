@@ -14,3 +14,4 @@ belongs in an [ADR](adr/README.md) instead.
 | 7 | 30 Jun | A shipment has no legs until it is booked | A leg needs a carrier, and before the booking nobody has chosen one |
 | 8 | 30 Jun | Lists search with a trigram index (`pg_trgm`) | People paste any part of a reference. `LIKE '%text%'` without it reads all 500,000 shipments |
 | 9 | 6 Jul | Nobody can create or book a shipment for a suspended customer, also not one that was created before. Its users can still sign in, and what is booked goes on | A suspension is usually about unpaid invoices. They need to see those, and to follow what is already moving. Booking is where we start to pay, because we buy the label |
+| 10 | 25 Jun | The web app has its own small set of components, plain CSS modules and design tokens | A dozen components cover our screens. A library would bring its own look and its own upgrades |

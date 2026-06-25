@@ -1,0 +1,11 @@
+.loading {
+  padding: var(--space-4);
+  color: var(--ink-soft);
+  animation: appear 0.2s 0.4s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
