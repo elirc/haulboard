@@ -19,3 +19,40 @@ Pull request and review timestamps on GitHub are the real ones.
 
 The three carriers (Pronghorn Express, Tidewater Freight and Kestrel Courier)
 are fictional and exist only as mock services in this repository.
+
+## Run it
+
+You need Docker, or Node 22 with pnpm, PostgreSQL 17 and Redis 7.
+
+```bash
+docker compose up --build
+```
+
+The web app is at <http://localhost:5400> and the API at <http://localhost:3400>.
+The first start migrates the database and adds a few accounts. Every password is
+`haulboard-dev`.
+
+| Email                         | Role                            |
+| ----------------------------- | ------------------------------- |
+| `admin@haulboard.example`     | admin                           |
+| `dispatch@haulboard.example`  | dispatcher                      |
+| `warehouse@haulboard.example` | warehouse                       |
+| `driver@haulboard.example`    | driver                          |
+| `billing@haulboard.example`   | billing                         |
+| `ops@fernwood.example`        | customer (Fernwood Kitchenware) |
+| `ops@quillon.example`         | customer (Quillon Books)        |
+
+To work on the code, keep the databases and carriers in Docker and run the rest
+from source:
+
+```bash
+cp .env.example .env
+docker compose up --detach postgres redis
+pnpm install
+pnpm build:packages
+pnpm db:migrate && pnpm db:seed
+pnpm dev
+```
+
+Read [the architecture](docs/architecture.md) next, then the
+[domain map](docs/domain-map.md).

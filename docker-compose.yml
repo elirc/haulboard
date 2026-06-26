@@ -1,0 +1,73 @@
+# Everything Haulboard needs on one machine: `docker compose up --build`
+# Web http://localhost:5400, API http://localhost:3400
+
+x-server: &server
+  build: { context: ., target: server }
+  image: haulboard-server
+  restart: unless-stopped
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://haulboard:haulboard@postgres:5432/haulboard
+  REDIS_URL: redis://redis:6379
+  WEB_ORIGIN: http://localhost:5400
+  PRONGHORN_URL: http://pronghorn:4701
+  TIDEWATER_URL: http://tidewater:4702
+  KESTREL_URL: http://kestrel:4703
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: haulboard
+      POSTGRES_PASSWORD: haulboard
+      POSTGRES_DB: haulboard
+    ports: ['${POSTGRES_PORT:-5470}:5432']
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U haulboard -d haulboard']
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--maxmemory-policy', 'noeviction']
+    ports: ['${REDIS_PORT:-6470}:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *server
+    restart: 'no'
+    environment: *api-env
+    command: ['sh', '-c', 'pnpm db:migrate && pnpm db:seed']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *server
+    environment: *api-env
+    command: ['node', 'apps/api/dist/main.js']
+    ports: ['3400:3400']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3400/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *server
+    environment: *api-env
+    command: ['node', 'apps/api/dist/worker.js']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
