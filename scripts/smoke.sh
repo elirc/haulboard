@@ -3,6 +3,8 @@
 set -euo pipefail
 api="${API_URL:-http://localhost:3400}"
 pronghorn="${PRONGHORN_URL:-http://localhost:4701}"
+tidewater="${TIDEWATER_URL:-http://localhost:4702}"
+kestrel="${KESTREL_URL:-http://localhost:4703}"
 
 curl --fail --silent --show-error "$api/health/ready"
 echo
@@ -20,3 +22,15 @@ curl --fail --silent --show-error --header 'X-Pronghorn-Key: dev-pronghorn-key' 
     "parcels":[{"weightGrams":2400,"lengthMm":300,"widthMm":200,"heightMm":150}]}' \
   "$pronghorn/v2/rates"
 echo
+
+# Tidewater answers 200 for faults too, so look at the answer.
+rates="$(curl --fail --silent --show-error --user haulboard:dev-tidewater-password \
+  --data '<RateRequest><Origin zip="60607" country="US"/><Destination zip="80202" country="US"/>
+    <Handling><Unit weightKg="240.5" lengthCm="120" widthCm="80" heightCm="100"/></Handling></RateRequest>' \
+  "$tidewater/gateway")"
+echo "$rates"
+grep --quiet '<RateResponse>' <<<"$rates"
+
+curl --fail --silent --show-error --data grant_type=client_credentials --data client_id=haulboard \
+  --data client_secret=dev-kestrel-secret "$kestrel/oauth/token" >/dev/null
+echo 'Kestrel gives out tokens'
