@@ -55,10 +55,14 @@ export async function createTestApp(): Promise<TestApp> {
   }
 
   const settle = async (): Promise<void> => {
-    await jobs.tick('outbox-relay');
-    await jobs.drain();
-    const left = await prisma.outboxEvent.count({ where: { publishedAt: null } });
-    if (left > 0) await settle();
+    for (let round = 0; round < 20; round++) {
+      await jobs.tick('outbox-relay');
+      await jobs.drain();
+      const left = await prisma.outboxEvent.count({ where: { publishedAt: null } });
+      if (left === 0) return;
+    }
+    const relayError = jobs.failed.find((job) => job.queue === 'outbox-relay')?.error;
+    throw new Error('The outbox did not empty', { cause: relayError });
   };
 
   return {

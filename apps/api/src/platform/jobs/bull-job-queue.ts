@@ -15,7 +15,7 @@ export class BullJobQueue extends JobQueue {
   private readonly logger = new Logger('Jobs');
   private readonly connection: Redis;
   private readonly queues = new Map<string, Queue>();
-  private readonly workers: Worker[] = [];
+  private readonly workers: { worker: Worker; connection: Redis }[] = [];
 
   constructor(redisUrl: string) {
     super();
@@ -35,6 +35,7 @@ export class BullJobQueue extends JobQueue {
   }
 
   async start(processor: JobProcessor): Promise<void> {
+    const connection = this.connection.duplicate();
     const worker = new Worker(
       processor.queue,
       async (job: BullJob) => {
@@ -54,7 +55,7 @@ export class BullJobQueue extends JobQueue {
         });
       },
       {
-        connection: this.connection.duplicate(),
+        connection,
         concurrency: processor.concurrency ?? 5,
         settings: {
           backoffStrategy: (attemptsMade, _type, _error, job) => {
@@ -71,7 +72,7 @@ export class BullJobQueue extends JobQueue {
       ),
     );
     worker.on('error', (error) => this.logger.error(`${processor.queue}: ${error.message}`));
-    this.workers.push(worker);
+    this.workers.push({ worker, connection });
 
     if (processor.everyMs) {
       await this.queue(processor.queue).upsertJobScheduler(
@@ -93,8 +94,10 @@ export class BullJobQueue extends JobQueue {
   }
 
   async close(): Promise<void> {
-    await Promise.all(this.workers.map((worker) => worker.close()));
+    // BullMQ leaves connections open that it did not create, so we close them.
+    await Promise.all(this.workers.map(({ worker }) => worker.close()));
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
+    for (const { connection } of this.workers) connection.disconnect();
     this.connection.disconnect();
   }
 
