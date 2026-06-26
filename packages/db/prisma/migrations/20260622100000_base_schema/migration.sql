@@ -1,5 +1,8 @@
 CREATE SEQUENCE "shipment_reference_seq";
 
+CREATE FUNCTION next_shipment_reference() RETURNS text LANGUAGE sql VOLATILE AS
+$$ SELECT 'SHP-' || lpad(nextval('shipment_reference_seq')::text, 8, '0') $$;
+
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
@@ -169,7 +172,7 @@ CREATE TABLE "quote_options" (
 -- CreateTable
 CREATE TABLE "shipments" (
     "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-    "reference" TEXT NOT NULL DEFAULT 'SHP-' || lpad(nextval('shipment_reference_seq')::text, 8, '0'),
+    "reference" TEXT NOT NULL DEFAULT next_shipment_reference(),
     "customer_id" UUID NOT NULL,
     "quote_id" UUID,
     "status" "shipment_status" NOT NULL DEFAULT 'created',
