@@ -16,7 +16,7 @@ export type { Journey } from './journey';
 export { labelPdf } from './label';
 export type { Parcel, ParcelEvent, ParcelStore } from './parcels';
 export { depotFor, zonesBetween, type Place } from './places';
-export { randomDigits, RandomStreams, SeededRandom } from './random';
+export { randomCode, randomDigits, RandomStreams, SeededRandom } from './random';
 export { RateLimiter } from './rate-limiter';
 export { runService } from './run';
 export { startWebhookReceiver, type WebhookReceiver } from './webhook-receiver';
