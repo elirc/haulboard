@@ -1,0 +1,137 @@
+# Web app
+
+React 19, Vite, React Router and TanStack Query, with plain CSS. It serves
+customers and staff on a laptop and drivers on a phone.
+
+```bash
+pnpm --filter @haulboard/web dev    # http://localhost:5400, needs the API on port 3400
+pnpm --filter @haulboard/web test
+```
+
+Open it as `localhost`, not `127.0.0.1`: the API only accepts writes from the
+origin in `WEB_ORIGIN`. Set `API_URL` to use an API somewhere else.
+
+## Structure
+
+| Path                     | What is in it                                                        |
+| ------------------------ | -------------------------------------------------------------------- |
+| `src/features/<domain>/` | Pages, one folder per domain. This is where most work happens        |
+| `src/app/sections.ts`    | The list of all sections. The navigation and the routes come from it |
+| `src/app/`               | Routes, the shell around every page, the driver's phone layout       |
+| `src/session/`           | Sign-in, the current user, `RequireSession` and `RequireRole`        |
+| `src/api/`               | The `api` client, its errors, `useCursorList`                        |
+| `src/components/`        | Shared components                                                    |
+| `src/styles/`            | Design tokens and base styles                                        |
+| `test/`                  | `renderApp` and `fakeApi` for tests                                  |
+
+A feature may use everything outside `features/`, but not another feature. If two
+features need the same thing, move it to `components/` or `api/`.
+
+## Add a page
+
+1. Write the page in `src/features/<domain>/`:
+
+   ```tsx
+   export function ShipmentsPage() {
+     const [status, setStatus] = useState('');
+     const list = useCursorList<ShipmentSummary>('/api/shipments', { status });
+
+     return (
+       <>
+         <PageHeader title="Shipments" actions={<ButtonLink to="new">New shipment</ButtonLink>} />
+         {list.isPending && <Loading />}
+         {list.error && <ErrorState error={list.error} onRetry={list.retry} />}
+         {!list.isPending && !list.error && (
+           <>
+             <Table caption="Shipments" columns={columns} rows={list.items} ... />
+             <Pagination {...list} />
+           </>
+         )}
+       </>
+     );
+   }
+   ```
+
+   The page goes straight into `<main>`, which puts the gaps between its parts.
+
+2. Describe the section in `src/features/<domain>/sections.ts`:
+
+   ```ts
+   export const shipmentSections: Section[] = [
+     {
+       path: 'shipments',
+       label: 'Shipments',
+       group: 'Shipping',
+       roles: ['customer', 'dispatcher', 'billing'],
+       routes: [
+         {
+           index: true,
+           lazy: async () => ({ Component: (await import('./ShipmentsPage')).ShipmentsPage }),
+         },
+         {
+           path: ':id',
+           lazy: async () => ({ Component: (await import('./ShipmentPage')).ShipmentPage }),
+         },
+       ],
+     },
+   ];
+   ```
+
+3. Add `...shipmentSections` to `src/app/sections.ts`.
+
+The link shows up for the roles you listed, and other roles get an explanation if
+they type the address. Admins see everything. This is a help for people, not
+protection: the API checks every request. For a page that fewer roles may open
+than its section, put `element: <RequireRole roles={[...]} />` on a parent route.
+
+Page addresses cannot start with `/api/`, `/public/` or `/webhooks/`. Those go to
+the API, so the page for customer webhooks belongs under `/settings/webhooks`.
+
+## Talk to the API
+
+- Read with `useQuery` and `api.get`. Use the path and the filters as the query
+  key: `['/api/shipments', id]`. Pass on the `signal`.
+- Read lists with `useCursorList`.
+- Write with `useMutation` and `api.post`, then invalidate what changed:
+  `queryClient.invalidateQueries({ queryKey: ['/api/shipments'] })`.
+- Every failure is a `RequestError` with `status`, `code`, `message` and
+  `requestId`. `fieldErrors(error)` gives the messages by field name.
+- A 401 needs no code in your page. The app checks the session, asks people to
+  sign in and brings them back. What they had typed is lost.
+- Reads are tried again after a lost connection or a 5xx. Writes never are.
+- Do not poll on warehouse and driver pages. Every request counts as activity, and
+  a forgotten device would stay signed in.
+
+## Components
+
+| Component                  | Use it for                                                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PageHeader`               | The first thing on every page. Sets the title of the browser tab                                                                                      |
+| `Card`                     | A group of facts or fields. Not around a table, which has its own border                                                                              |
+| `Table`                    | Any list. The first column names the row and links to its page. A phone shows about three columns, so put the status early and mark extras `wideOnly` |
+| `Pagination`               | Under a table that has more rows: `<Pagination {...list} />`                                                                                          |
+| `TextField`, `SelectField` | Every field. They connect the label, the hint and the error                                                                                           |
+| `Button`                   | Something happens here. One `primary` per page, `danger` for what cannot be undone                                                                    |
+| `ButtonLink`               | Goes to another page, but matters as much as a button                                                                                                 |
+| `StatusBadge`              | The status of a shipment or a leg                                                                                                                     |
+| `Badge`                    | The state of anything else: invoices, orders, webhook deliveries                                                                                      |
+| `Dialog`                   | A question or a short form before going on. Render it only while it is open                                                                           |
+| `useToast`                 | Confirms something that worked. An error goes next to what failed                                                                                     |
+| `Loading`                  | The first load of a page or a card                                                                                                                    |
+| `ErrorState`               | Something could not be loaded. Shows the request id                                                                                                   |
+| `EmptyState`               | No rows, or nothing to show yet. Say what to do next                                                                                                  |
+
+## Styles
+
+Each component or page has its own `Name.module.css`. Take colours, sizes and
+spaces from `src/styles/tokens.css`; do not write new values in a component. The
+accent colour marks what people can act on and where they are, and nothing else.
+Controls and table rows grow by themselves on touch screens and in the driver
+layout, because `--control` and `--row` change there.
+
+## Tests
+
+`renderApp({ path, sections })` starts the whole app at an address. `fakeApi`
+answers for the API and `fakeAuth(person('dispatcher'))` signs somebody in. Look
+for things the way people do, by role, label and text. See
+`src/session/session.spec.tsx`.
