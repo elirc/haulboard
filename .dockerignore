@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/dist
+**/coverage
+**/src/generated
+.env
+playwright-report
+test-results
+storage

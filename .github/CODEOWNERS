@@ -1,0 +1,46 @@
+# The team is simulated and shares one GitHub account, so GitHub cannot request
+# these reviews. The names say who to ask.
+#
+#   Priya Raman        staff     platform, identity, audit, public API
+#   Tomasz Wieczorek   senior    shipments, customers
+#   Adaeze Obi         senior    warehouses, database conventions
+#   Hana Sato          senior    carriers, tracking
+#   Marcus Lindqvist   mid       web shell, fleet, driver view
+#   Sofia Marchetti    mid       customer webhooks, notifications
+#   Leo Fontaine       mid       billing, reporting
+
+*                                         @elirc
+
+# Priya Raman
+/.github/                                 @elirc
+/apps/api/src/platform/                   @elirc
+/apps/api/src/modules/identity/           @elirc
+/apps/api/src/modules/audit/              @elirc
+/apps/api/src/modules/public-api/         @elirc
+/apps/api/src/modules/ops/                @elirc
+
+# Tomasz Wieczorek
+/apps/api/src/modules/shipments/          @elirc
+/apps/api/src/modules/customers/          @elirc
+
+# Adaeze Obi
+/apps/api/src/modules/warehouses/         @elirc
+/packages/db/                             @elirc
+
+# Hana Sato
+/apps/api/src/modules/carriers/           @elirc
+/apps/api/src/modules/tracking/           @elirc
+/apps/carriers/                           @elirc
+/packages/carrier-kit/                    @elirc
+
+# Marcus Lindqvist
+/apps/web/                                @elirc
+/apps/api/src/modules/fleet/              @elirc
+
+# Sofia Marchetti
+/apps/api/src/modules/webhooks/           @elirc
+/apps/api/src/modules/notifications/      @elirc
+
+# Leo Fontaine
+/apps/api/src/modules/billing/            @elirc
+/apps/api/src/modules/reporting/          @elirc
