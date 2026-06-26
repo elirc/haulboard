@@ -77,7 +77,7 @@ To start with one, add the `FAIL_*` variables to the carrier in `docker-compose.
 ## In tests
 
 Every carrier is also a package that starts the real mock inside the test process,
-on a free port:
+on a free port: `startPronghorn`, `startTidewater` and `startKestrel`.
 
 ```ts
 import { startPronghorn } from '@haulboard/carrier-pronghorn';

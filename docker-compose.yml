@@ -99,5 +99,38 @@ services:
       interval: 5s
       retries: 20
 
+  tidewater:
+    <<: *server
+    command: ['node', 'apps/carriers/tidewater/dist/main.js']
+    ports: ['4702:4702']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4702/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 20
+
+  kestrel:
+    <<: *server
+    environment:
+      KESTREL_WEBHOOK_URL: ${CARRIER_WEBHOOK_BASE:-http://api:3400}/webhooks/carriers/kestrel
+    command: ['node', 'apps/carriers/kestrel/dist/main.js']
+    ports: ['4703:4703']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4703/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 20
+
 volumes:
   postgres-data:

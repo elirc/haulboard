@@ -47,7 +47,7 @@ from source:
 
 ```bash
 cp .env.example .env
-docker compose up --detach postgres redis pronghorn
+docker compose up --detach postgres redis pronghorn tidewater kestrel
 pnpm install
 pnpm build:packages
 pnpm db:migrate && pnpm db:seed

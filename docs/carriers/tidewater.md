@@ -3,7 +3,8 @@
 XML over a single endpoint: `POST http://localhost:4702/gateway`, HTTP basic
 auth, `Content-Type: application/xml`. The root element names the operation.
 
-**Every answer is HTTP 200, including failures.** Look for a `Fault` element.
+**Every answer is HTTP 200, including failures.** Look for a `Fault` element. This
+includes label downloads: check that the `Content-Type` is `application/pdf`.
 
 ## Operations
 
@@ -21,7 +22,9 @@ auth, `Content-Type: application/xml`. The root element names the operation.
 ```
 
 ```xml
-<BookingRequest reference="SHP-00012345" rateCode="LTL-STD">…</BookingRequest>
+<BookingRequest reference="SHP-00012345-1" rateCode="LTL-STD">
+  <!-- Origin, Destination and Handling, as in RateRequest -->
+</BookingRequest>
 <BookingResponse><ProNumber>TW-5550012345</ProNumber><Label status="PENDING"/></BookingResponse>
 ```
 
@@ -32,8 +35,19 @@ The label is not ready at booking. Ask again after a few seconds:
 <LabelResponse status="READY"><Url>http://…/labels/TW-5550012345.pdf</Url></LabelResponse>
 ```
 
-Booking the same `reference` twice returns the first pro number.
-`<CancelRequest>` with a pro number cancels a booking that has not been picked up.
+The status is `PENDING`, `READY` or `CANCELLED`, and only `READY` comes with a `Url`.
+The download needs the same basic auth.
+
+Booking the same `reference` twice returns the first pro number, with the label
+status it has now. That is also true after a cancellation, so a new booking for the
+same goods needs a new reference.
+
+```xml
+<CancelRequest><ProNumber>TW-5550012345</ProNumber></CancelRequest>
+<CancelResponse status="CANCELLED"/>
+```
+
+This cancels a booking that has not been picked up. Cancelling twice is fine.
 
 ## Tracking
 
@@ -53,7 +67,10 @@ There are no webhooks. Ask for up to 50 pro numbers at a time:
   clocks go back, one hour happens twice. We read it as the first of the two.
 - `since` filters by when Tidewater recorded the event, not by `at`. An event
   scanned offline can appear hours later with an old `at`.
+- Without `since` the answer has every event.
+- `at` has no seconds, so different events can have the same time.
 - Events come in no particular order.
+- A pro number that Tidewater does not know is left out of the answer.
 
 | Code | Meaning | Haulboard status |
 | --- | --- | --- |
@@ -72,5 +89,15 @@ There are no webhooks. Ask for up to 50 pro numbers at a time:
 | Rate limit | `<Fault code="THR-001">Too many requests</Fault>`. Wait a full minute |
 | Timeout | No answer |
 | Bad request | `<Fault code="VAL-…">`. Do not retry |
+| Wrong password | `<Fault code="AUT-001">`. Do not retry |
 | Duplicate event | The same event listed twice, or again in a later poll with the same `id` |
 | Out of order | An event with an old `at` appears in a later poll |
+
+| Fault | Meaning |
+| --- | --- |
+| `VAL-001` | Not valid XML |
+| `VAL-002` | A part is missing or wrong. The text says which |
+| `VAL-003` | Unknown operation |
+| `VAL-004` | Unknown pro number |
+| `VAL-005` | Too late to cancel: the goods have been picked up |
+| `VAL-006` | There is no label to download, because it is not ready or was cancelled |
