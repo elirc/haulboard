@@ -50,11 +50,15 @@ export class RandomStreams {
 }
 
 /**
- * Digits for tracking numbers. These ignore the seed: a carrier that restarts
- * must not hand out numbers that are already in our database.
+ * For tracking numbers. These ignore the seed: a carrier that restarts must not
+ * hand out numbers that are already in our database.
  */
-export function randomDigits(length: number): string {
-  let digits = '';
-  while (digits.length < length) digits += randomInt(10);
-  return digits;
+function randomText(length: number, alphabet: string): string {
+  return Array.from({ length }, () => alphabet.charAt(randomInt(alphabet.length))).join('');
 }
+
+export const randomDigits = (length: number): string => randomText(length, '0123456789');
+
+/** Without letters and digits that people mix up, such as 0 and O. */
+export const randomCode = (length: number): string =>
+  randomText(length, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789');
