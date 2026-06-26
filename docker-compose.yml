@@ -83,6 +83,18 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
+  web:
+    build: { context: ., target: web }
+    image: haulboard-web
+    restart: unless-stopped
+    ports: ['5400:80']
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/healthz']
+      interval: 5s
+      retries: 10
+
   # Mock carriers. FAIL_* sets how they misbehave: see docs/carriers/README.md
   pronghorn:
     <<: *server

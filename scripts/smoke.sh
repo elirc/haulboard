@@ -2,6 +2,7 @@
 # Checks a running stack from the outside.
 set -euo pipefail
 api="${API_URL:-http://localhost:3400}"
+web="${WEB_URL:-http://localhost:5400}"
 pronghorn="${PRONGHORN_URL:-http://localhost:4701}"
 tidewater="${TIDEWATER_URL:-http://localhost:4702}"
 kestrel="${KESTREL_URL:-http://localhost:4703}"
@@ -15,6 +16,11 @@ curl --fail --silent --show-error --cookie-jar "$jar" --header 'Content-Type: ap
   --data '{"email":"admin@haulboard.example","password":"haulboard-dev"}' "$api/api/auth/login"
 echo
 curl --fail --silent --show-error --cookie "$jar" "$api/internal/queues"
+echo
+
+# The web app answers on any page address and passes API calls on.
+curl --fail --silent --show-error "$web/shipments/some-page" | grep '<div id="root">'
+curl --fail --silent --show-error --cookie "$jar" "$web/api/auth/me"
 echo
 
 curl --fail --silent --show-error --header 'X-Pronghorn-Key: dev-pronghorn-key' \
