@@ -60,7 +60,7 @@ model QuoteOption {
 
 model Shipment {
   id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reference        String         @unique @default(dbgenerated("'SHP-' || lpad(nextval('shipment_reference_seq')::text, 8, '0')"))
+  reference        String         @unique @default(dbgenerated("next_shipment_reference()"))
   customerId       String         @map("customer_id") @db.Uuid
   quoteId          String?        @unique @map("quote_id") @db.Uuid
   status           ShipmentStatus @default(created)
