@@ -28,17 +28,18 @@ REST and JSON. Base URL `http://localhost:4701/v2`. Every request needs
 
 ## Shipments and labels
 
-`POST /v2/shipments` with an `Idempotency-Key` header. Repeating a key within 24
-hours returns the first answer, even if the body is different. A refused request
-does not use up its key. The body is the rate request plus `service` and
-`reference`.
+`POST /v2/shipments` with an `Idempotency-Key` header. The body is the rate request
+plus `service` and `reference`. Repeating a key within 24 hours returns the first
+answer. If the body is different, the answer is `409` with the code `KEY_REUSED`. A
+refused request does not use up its key.
 
 `201 { "trackingNumber": "PX123456789", "labelUrl": "http://…/labels/PX123456789.pdf", "service": "GROUND" }`
 
 `GET {labelUrl}` downloads the PDF. It needs the key as well.
 
 `DELETE /v2/shipments/{trackingNumber}` voids a label. `204`, or `409` once the
-parcel has been collected. Voiding twice is fine.
+parcel has been collected. Voiding twice is fine. A new shipment after a void needs a
+new `Idempotency-Key`: the old one still returns the label that was voided.
 
 `GET /v2/shipments/{trackingNumber}/events` returns `{ "events": [ … ] }`, all of
 them, oldest first, each one as in the webhook below.
@@ -84,6 +85,6 @@ depot.
 | Rate limit | `429` with `Retry-After` in seconds |
 | Timeout | The connection stays open with no answer. A shipment may or may not have been created |
 | Bad request | `422 { "error": { "code": "INVALID", "fields": [{ "field": "parcels.0.weightGrams", "message": "…" }] } }`. Do not retry |
-| Wrong key, unknown number | `401`, `404`. Do not retry |
+| Wrong API key, unknown number, reused `Idempotency-Key` | `401`, `404`, `409`. Do not retry |
 | Duplicate event | Same `eventId` and body, new signature time |
 | Out of order | A lower `sequence` arrives after a higher one |
