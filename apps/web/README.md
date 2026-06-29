@@ -44,7 +44,7 @@ features need the same thing, move it to `components/` or `api/`.
          {!list.isPending && !list.error && (
            <>
              <Table caption="Shipments" columns={columns} rows={list.items} ... />
-             <Pagination {...list} />
+             <LoadMore {...list} />
            </>
          )}
        </>
@@ -97,8 +97,9 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 - Every failure is a `RequestError` with `status`, `code`, `message` and
   `requestId`. `fieldErrors(error)` gives the messages by field name.
 - A 401 needs no code in your page. The app checks the session, asks people to
-  sign in and brings them back. What they had typed is lost.
-- Reads are tried again after a lost connection or a 5xx. Writes never are.
+  sign in and brings the same person back. What they had typed is lost.
+- Reads are tried again after a lost connection or a 5xx, but not after a timeout.
+  Writes never are.
 - Do not poll on warehouse and driver pages. Every request counts as activity, and
   a forgotten device would stay signed in.
 
@@ -109,7 +110,7 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 | `PageHeader`               | The first thing on every page. Sets the title of the browser tab                                                                                      |
 | `Card`                     | A group of facts or fields. Not around a table, which has its own border                                                                              |
 | `Table`                    | Any list. The first column names the row and links to its page. A phone shows about three columns, so put the status early and mark extras `wideOnly` |
-| `Pagination`               | Under a table that has more rows: `<Pagination {...list} />`                                                                                          |
+| `LoadMore`                 | Under a table that has more rows: `<LoadMore {...list} />`                                                                                            |
 | `TextField`, `SelectField` | Every field. They connect the label, the hint and the error                                                                                           |
 | `Button`                   | Something happens here. One `primary` per page, `danger` for what cannot be undone                                                                    |
 | `ButtonLink`               | Goes to another page, but matters as much as a button                                                                                                 |
