@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { correlationId } from './correlation';
-import { DomainError } from './errors';
+import { DomainError, RateLimitedError } from './errors';
 
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
@@ -22,6 +22,7 @@ export class ErrorFilter implements ExceptionFilter {
       this.logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
     }
     if (res.headersSent) return;
+    if (error instanceof RateLimitedError) res.setHeader('Retry-After', error.retryAfterSeconds);
     body.error.requestId = correlationId() ?? undefined;
     res.status(status).json(body);
   }

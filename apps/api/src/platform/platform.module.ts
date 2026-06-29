@@ -9,6 +9,9 @@ import { EventConsumers } from './outbox/event-consumers';
 import { OutboxRelay } from './outbox/outbox-relay';
 import { OutboxService } from './outbox/outbox.service';
 import { PrismaService } from './prisma/prisma.service';
+import { MemoryRateLimiter } from './rate-limit/memory-rate-limiter';
+import { RateLimiter } from './rate-limit/rate-limiter';
+import { RedisRateLimiter } from './rate-limit/redis-rate-limiter';
 
 @Global()
 @Module({
@@ -20,6 +23,14 @@ import { PrismaService } from './prisma/prisma.service';
       useFactory: (config: AppConfig) =>
         config.JOB_DRIVER === 'memory' ? new MemoryJobQueue() : new BullJobQueue(config.REDIS_URL),
     },
+    {
+      provide: RateLimiter,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) =>
+        config.JOB_DRIVER === 'memory'
+          ? new MemoryRateLimiter()
+          : new RedisRateLimiter(config.REDIS_URL),
+    },
     ProcessorRegistry,
     EventConsumers,
     OutboxService,
@@ -29,6 +40,7 @@ import { PrismaService } from './prisma/prisma.service';
   exports: [
     PrismaService,
     JobQueue,
+    RateLimiter,
     ProcessorRegistry,
     EventConsumers,
     OutboxService,
