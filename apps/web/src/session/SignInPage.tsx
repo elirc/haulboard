@@ -9,16 +9,24 @@ import styles from './SignInPage.module.css';
 export interface SignInState {
   /** Where to go back to. */
   from?: Location;
-  ended?: Extract<Session, { user: null }>['ended'];
+  ended?: SignedOut['ended'];
+  /** Whose page `from` was, when a session ended there. */
+  lastUserId?: SignedOut['lastUserId'];
 }
+type SignedOut = Extract<Session, { user: null }>;
 
 export function SignInPage() {
   const session = useSession();
-  const { from, ended } = (useLocation().state ?? {}) as SignInState;
+  const { from, ended, lastUserId } = (useLocation().state ?? {}) as SignInState;
   const signIn = useSignIn();
   const [missing, setMissing] = useState<{ email?: string; password?: string }>({});
 
-  if (session.data?.user) return <Navigate to={from ?? '/'} replace />;
+  const user = session.data?.user;
+  if (user) {
+    // On a shared device, the next person should not land on a page of the last one.
+    const isTheirPage = !lastUserId || lastUserId === user.id;
+    return <Navigate to={(isTheirPage && from) || '/'} replace />;
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

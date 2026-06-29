@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { failure, fakeApi, fakeAuth, person, unauthorized } from '../../test/fake-api';
 import { renderApp, signIn } from '../../test/render-app';
 import { api } from '../api/client';
@@ -98,6 +98,49 @@ describe('when the session ends', () => {
 
     await signIn(user);
     expect(await screen.findByText('Bin A-01')).toBeInTheDocument();
+  });
+
+  it('does not open the page of the last person for somebody else', async () => {
+    const auth = fakeAuth(wren, robin);
+    fakeApi({
+      ...auth.routes,
+      'GET /api/stock': () => (auth.user ? { body: { note: 'Bin A-01' } } : unauthorized()),
+    });
+    const { user } = renderApp({ path: '/stock?bin=A-01', sections });
+    expect(await screen.findByText('Bin A-01')).toBeInTheDocument();
+
+    auth.user = null;
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await signIn(user);
+    expect(await heading('Home')).toBeInTheDocument();
+  });
+
+  it('stays signed out when an older check of the session answers late', async () => {
+    let sessionEnded = false;
+    let answerLate: (() => void) | undefined;
+    fakeApi({
+      ...fakeAuth(wren).routes,
+      'GET /api/auth/me': () => {
+        const answer = { body: { user: wren } };
+        if (!sessionEnded) return answer;
+        return new Promise((resolve) => {
+          answerLate = () => resolve(answer);
+        });
+      },
+      'GET /api/stock': () => (sessionEnded ? unauthorized() : { body: { note: 'Bin A-01' } }),
+    });
+    const { user } = renderApp({ path: '/stock', sections });
+    expect(await screen.findByText('Bin A-01')).toBeInTheDocument();
+
+    // The 401 makes the app check the session. That answer is still on its way.
+    sessionEnded = true;
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(answerLate).toBeDefined());
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByText('You are signed out.')).toBeInTheDocument();
+
+    await act(async () => answerLate?.());
+    expect(screen.getByText('You are signed out.')).toBeInTheDocument();
   });
 
   it('starts at Home after signing out, without anything from the last person', async () => {
