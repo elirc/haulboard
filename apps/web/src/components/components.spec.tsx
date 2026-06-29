@@ -9,7 +9,7 @@ import {
   Button,
   Dialog,
   EmptyState,
-  Pagination,
+  LoadMore,
   SelectField,
   StatusBadge,
   Table,
@@ -129,7 +129,7 @@ describe('a table with pages', () => {
           columns={[{ header: 'Bin', cell: (bin) => bin.code }]}
           empty={<EmptyState title="No bins" />}
         />
-        <Pagination {...list} />
+        <LoadMore {...list} />
       </>
     );
   }

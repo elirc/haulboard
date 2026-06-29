@@ -1,24 +1,24 @@
 import type { CursorList } from '../api/cursor-list';
 import { errorMessage } from '../api/errors';
 import { Button } from './Button';
-import styles from './Pagination.module.css';
+import styles from './LoadMore.module.css';
 
-type PaginationProps = Pick<
+type LoadMoreProps = Pick<
   CursorList<unknown>,
   'items' | 'hasMore' | 'isLoadingMore' | 'loadMoreError' | 'loadMore'
 >;
 
-/** Goes under a table: `<Pagination {...list} />`, where `list` comes from `useCursorList`. */
-export function Pagination({
+/** Goes under a table: `<LoadMore {...list} />`, where `list` comes from `useCursorList`. */
+export function LoadMore({
   items,
   hasMore,
   isLoadingMore,
   loadMoreError,
   loadMore,
-}: PaginationProps) {
+}: LoadMoreProps) {
   if (items.length === 0) return null;
   return (
-    <div className={styles.pagination}>
+    <div className={styles.row}>
       <p className={styles.count} role="status">
         {hasMore ? `First ${items.length} shown` : `All ${items.length} shown`}
       </p>
