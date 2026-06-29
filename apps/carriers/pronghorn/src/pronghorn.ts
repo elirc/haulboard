@@ -71,8 +71,8 @@ export function startPronghorn(options: PronghornOptions = {}): Promise<RunningC
   const webhookSecret = options.webhookSecret ?? 'dev-pronghorn-webhook-secret';
 
   return startCarrier<Details>('pronghorn', journey, options, ({ now, parcels }) => {
-    /** The first answer for each Idempotency-Key. */
-    const firstAnswers = new Map<string, { at: number; answer: CarrierAnswer }>();
+    /** The first request and answer for each Idempotency-Key. */
+    const firstAnswers = new Map<string, { at: number; body: string; answer: CarrierAnswer }>();
 
     function findParcel(trackingNumber: string): Parcel<Details> {
       const parcel = parcels.find(trackingNumber);
@@ -85,10 +85,17 @@ export function startPronghorn(options: PronghornOptions = {}): Promise<RunningC
       if (typeof key !== 'string' || key === '') {
         throw invalid([{ field: 'Idempotency-Key', message: 'This header is required' }]);
       }
-      const first = firstAnswers.get(key);
-      if (first && now().getTime() - first.at < KEY_LIFETIME_MS) return first.answer;
+      const shipment = parseBody(shipmentRequest, request.body);
+      const { from, to, service, reference } = shipment;
+      // Written from the checked fields, so that spacing and order make no difference.
+      const body = JSON.stringify(shipment);
 
-      const { from, to, service, reference } = parseBody(shipmentRequest, request.body);
+      const first = firstAnswers.get(key);
+      if (first && now().getTime() - first.at < KEY_LIFETIME_MS) {
+        if (first.body !== body) throw refuse(409, 'KEY_REUSED');
+        return first.answer;
+      }
+
       let trackingNumber: string;
       do {
         trackingNumber = `PX${randomDigits(9)}`;
@@ -103,7 +110,7 @@ export function startPronghorn(options: PronghornOptions = {}): Promise<RunningC
 
       const labelUrl = `${request.origin}/labels/${trackingNumber}.pdf`;
       const answer = json(201, { trackingNumber, labelUrl, service });
-      firstAnswers.set(key, { at: now().getTime(), answer });
+      firstAnswers.set(key, { at: now().getTime(), body, answer });
       return answer;
     }
 

@@ -114,6 +114,16 @@ describe('Pronghorn Express', () => {
       expect((await book('key-1')).trackingNumber).not.toBe(first.trackingNumber);
     });
 
+    it('refuses a repeated key for another shipment', async () => {
+      await start();
+      const first = await book('key-1');
+      const answer = await post('key-1', { ...shipment, reference: 'SHP-00012345-2' });
+      expect(answer.status).toBe(409);
+      expect(await answer.json()).toEqual({ error: { code: 'KEY_REUSED' } });
+      expect(await book('key-1')).toEqual(first);
+      expect(pronghorn.control.state().parcels).toHaveLength(1);
+    });
+
     it('does not remember a refused request', async () => {
       await start();
       expect((await post('key-1', { ...shipment, service: 'TELEPORT' })).status).toBe(422);
