@@ -36,11 +36,13 @@ The label is not ready at booking. Ask again after a few seconds:
 ```
 
 The status is `PENDING`, `READY` or `CANCELLED`, and only `READY` comes with a `Url`.
-The download needs the same basic auth.
+The download needs the same basic auth. Its host is always the host of the gateway:
+check that before you send the password there.
 
 Booking the same `reference` twice returns the first pro number, with the label
-status it has now. That is also true after a cancellation, so a new booking for the
-same goods needs a new reference.
+status it has now. That is also true after a cancellation. **`CANCELLED` in a
+`BookingResponse` means that this reference is used up and nothing was booked.** Treat
+it as a rejection, and book again with a new reference.
 
 ```xml
 <CancelRequest><ProNumber>TW-5550012345</ProNumber></CancelRequest>
@@ -67,6 +69,7 @@ There are no webhooks. Ask for up to 50 pro numbers at a time:
   clocks go back, one hour happens twice. We read it as the first of the two.
 - `since` filters by when Tidewater recorded the event, not by `at`. An event
   scanned offline can appear hours later with an old `at`.
+- `since` includes its own minute.
 - Without `since` the answer has every event.
 - `at` has no seconds, so different events can have the same time.
 - Events come in no particular order.

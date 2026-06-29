@@ -22,6 +22,11 @@ repeats a write only when the carrier makes that safe: Pronghorn by
 reference returns the first booking). For Kestrel, the adapter calls
 `parcels.find` first.
 
+The leg's reference is the key at all three carriers, and it is used once. After a
+label is voided, the carrier still knows the old reference: Pronghorn and Tidewater
+return the dead booking. So a replacement is a new leg with its own reference. An
+adapter that gets a cancelled booking back raises `CarrierRejected`.
+
 A shared HTTP client gives adapters timeouts, retries with backoff, a circuit
 breaker per carrier, and the call log.
 

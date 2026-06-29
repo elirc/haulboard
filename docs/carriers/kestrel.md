@@ -41,8 +41,10 @@ the route.
 
 `parcels.create` does not remember `clientRef`. Calling it twice creates two
 parcels, so check with `parcels.find` (`clientRef`) before repeating a call that
-timed out. `parcels.find` ignores cancelled parcels, and returns the oldest when
-there are several.
+timed out. A parcel can be found from the moment it exists, which is before
+`parcels.create` answers. So `null` means that nothing was created, and there is no
+need to wait before asking. `parcels.find` ignores cancelled parcels, and returns the
+oldest when there are several.
 
 A parcel can be cancelled until it is collected. Cancelling twice is fine. The
 states are `REGISTERED`, `MOVING`, `DELIVERED` and `CANCELLED`. `parcels.track`
