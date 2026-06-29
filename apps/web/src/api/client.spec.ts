@@ -59,6 +59,12 @@ describe('api', () => {
     expect(error.message).not.toContain('<html>');
   });
 
+  it('does not promise that a refusal by the proxy will pass', async () => {
+    fakeApi({ 'POST /api/photos': () => ({ status: 413, body: '<html>Too Large</html>' }) });
+    const error = await failed(api.post('/api/photos', {}));
+    expect(error.message).toBe('The server refused this request (413)');
+  });
+
   it('says so when a good answer is not JSON', async () => {
     fakeApi({ 'GET /api/things': () => ({ body: '<!doctype html>' }) });
     expect(await failed(api.get('/api/things'))).toMatchObject({ code: 'bad_answer' });
