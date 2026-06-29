@@ -36,6 +36,8 @@ control API never fail on purpose.
   every call, whether the request is valid or not.
 - **Timeouts.** Half of the calls that are never answered did their work first. The
   caller cannot know which half.
+- **Errors.** A call that fails with a server error did nothing here. Do not count on
+  that with a real carrier: treat a server error on a write like a timeout.
 - **Seed.** The same seed and the same calls in the same order fail in the same
   places. Calls and events draw from separate numbers, so an extra poll does not
   change which events are repeated. Tracking numbers and event ids ignore the seed:
@@ -80,7 +82,10 @@ on a free port:
 ```ts
 import { startPronghorn } from '@haulboard/carrier-pronghorn';
 
-const pronghorn = await startPronghorn({ failures: { timeoutRate: 1 } });
+const pronghorn = await startPronghorn({
+  failures: { timeoutRate: 1 },
+  webhooks: { retryDelaysMs: [] }, // no retries, so a refused webhook does not stall flush()
+});
 // Point the adapter at pronghorn.url, then:
 pronghorn.control.setFailures({ timeoutRate: 0 });
 pronghorn.control.sendWebhooksTo(`${apiUrl}/webhooks/carriers/pronghorn`);
@@ -89,5 +94,7 @@ await pronghorn.control.flush(); // every webhook is delivered or given up
 await pronghorn.close();
 ```
 
-`control` has the same actions as the HTTP API. `now` in the options replaces the
-carrier's clock, and `webhooks.retryDelaysMs` shortens its retries.
+`control` has the same actions as the HTTP API, and `now` in the options replaces the
+carrier's clock. When no webhook seems to arrive, look at
+`control.state().counters.webhooksFailed`: it counts the ones that got anything but a
+2xx. With the normal retries, `flush()` can take a minute to give up.

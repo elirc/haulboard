@@ -6,11 +6,17 @@ x-server: &server
   image: haulboard-server
   restart: unless-stopped
 
+# Both sides read the same values, so changing one in .env changes it everywhere.
+x-pronghorn-login: &pronghorn-login
+  PRONGHORN_API_KEY: ${PRONGHORN_API_KEY:-dev-pronghorn-key}
+  PRONGHORN_WEBHOOK_SECRET: ${PRONGHORN_WEBHOOK_SECRET:-dev-pronghorn-webhook-secret}
+
 x-api-env: &api-env
   DATABASE_URL: postgresql://haulboard:haulboard@postgres:5432/haulboard
   REDIS_URL: redis://redis:6379
   WEB_ORIGIN: http://localhost:5400
   PRONGHORN_URL: http://pronghorn:4701
+  <<: *pronghorn-login
   TIDEWATER_URL: http://tidewater:4702
   KESTREL_URL: http://kestrel:4703
 
@@ -76,6 +82,7 @@ services:
   pronghorn:
     <<: *server
     environment:
+      <<: *pronghorn-login
       PRONGHORN_WEBHOOK_URL: ${CARRIER_WEBHOOK_BASE:-http://api:3400}/webhooks/carriers/pronghorn
     command: ['node', 'apps/carriers/pronghorn/dist/main.js']
     ports: ['4701:4701']
