@@ -24,7 +24,10 @@ export function createQueryClient(): QueryClient {
   return client;
 }
 
-/** A refusal stays a refusal. A lost connection or a server fault may pass. */
+/**
+ * A lost connection or a server fault may pass, a refusal stays a refusal. A timeout is
+ * not repeated: people have waited long enough, and a slow API needs less work, not more.
+ */
 function mayRecover(error: unknown): boolean {
-  return error instanceof RequestError && (error.status === null || error.status >= 500);
+  return error instanceof RequestError && (error.code === 'network' || (error.status ?? 0) >= 500);
 }
