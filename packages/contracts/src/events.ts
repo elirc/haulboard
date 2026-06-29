@@ -1,17 +1,22 @@
-import type { ShipmentStatus } from './shipment-status';
+import type { Address } from './common';
+import type { ShipmentStatus, StatusSource } from './shipment-status';
+import type { ServiceLevel } from './shipments';
 
 export type StopKind = 'pickup' | 'delivery';
 
+/** A place without names or phone numbers. Events are kept and passed on, so they carry no more. */
+export type EventPlace = Pick<Address, 'city' | 'region' | 'postalCode' | 'country'>;
+
 /** Payloads of every domain event. See docs/event-catalogue.md. */
 export interface DomainEventPayloads {
-  'shipment.created': { reference: string };
-  'shipment.booked': { reference: string; legIds: string[]; serviceLevel: string };
+  'shipment.created': { reference: string; origin: EventPlace; destination: EventPlace };
+  'shipment.booked': { reference: string; legIds: string[]; serviceLevel: ServiceLevel };
   'shipment.status_changed': {
     reference: string;
     from: ShipmentStatus;
     to: ShipmentStatus;
     occurredAt: string;
-    source: string;
+    source: StatusSource;
   };
   'shipment.delivered': {
     reference: string;
@@ -20,7 +25,11 @@ export interface DomainEventPayloads {
     promisedDate: string | null;
   };
   'shipment.exception': { reference: string; reason: string; legId: string | null };
-  'shipment.cancelled': { reference: string; reason: string | null; cancelledBy: string | null };
+  'shipment.cancelled': {
+    reference: string;
+    reason: string | null;
+    cancelledBy: 'customer' | 'staff' | 'system';
+  };
   'label.ready': { shipmentId: string; legId: string; trackingNumber: string };
   'label.failed': {
     shipmentId: string;

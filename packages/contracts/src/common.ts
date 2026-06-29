@@ -9,6 +9,14 @@ export const pageQuerySchema = z.object({
 });
 export type PageQuery = z.infer<typeof pageQuerySchema>;
 
+/** Search box of a list. An empty box is no filter. */
+export const searchSchema = z
+  .string()
+  .trim()
+  .max(100)
+  .transform((text) => text || undefined)
+  .optional();
+
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
