@@ -1,4 +1,5 @@
 import type { ApiError } from '@haulboard/contracts';
+import { Prisma } from '@haulboard/db';
 import {
   Catch,
   HttpException,
@@ -34,6 +35,11 @@ export class ErrorFilter implements ExceptionFilter {
       const status = error.getStatus();
       const code = status === 404 ? 'not_found' : status === 429 ? 'rate_limited' : 'http_error';
       return { status, body: { error: { code, message: error.message } } };
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // A service should explain the conflict itself. This is the net below it.
+      const message = 'This already exists';
+      return { status: 409, body: { error: { code: 'conflict', message } } };
     }
     if (isBodyParserError(error)) {
       return {

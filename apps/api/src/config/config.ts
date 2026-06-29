@@ -5,6 +5,7 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().default('postgresql://haulboard:haulboard@localhost:5470/haulboard'),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).default(20),
   REDIS_URL: z.string().default('redis://localhost:6470'),
   API_PORT: z.coerce.number().int().default(3400),
   WEB_ORIGIN: z.string().default('http://localhost:5400'),

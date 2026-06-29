@@ -1,5 +1,6 @@
 import { ConsoleLogger, type LogLevel } from '@nestjs/common';
 import { correlationId } from './correlation';
+import { bigintAsString } from './json';
 
 /** One JSON object per line, with the correlation id of the request or job. */
 export class JsonLogger extends ConsoleLogger {
@@ -9,13 +10,16 @@ export class JsonLogger extends ConsoleLogger {
     logLevel: LogLevel = 'log',
   ): void {
     for (const message of messages) {
-      const line = JSON.stringify({
-        time: new Date().toISOString(),
-        level: logLevel,
-        context,
-        correlationId: correlationId() ?? undefined,
-        ...(typeof message === 'object' && message !== null ? message : { message }),
-      });
+      const line = JSON.stringify(
+        {
+          time: new Date().toISOString(),
+          level: logLevel,
+          context,
+          correlationId: correlationId() ?? undefined,
+          ...(typeof message === 'object' && message !== null ? message : { message }),
+        },
+        bigintAsString,
+      );
       process.stdout.write(`${line}\n`);
     }
   }

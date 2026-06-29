@@ -18,8 +18,11 @@ export interface TestApp {
   app: NestExpressApplication;
   prisma: PrismaClient;
   jobs: MemoryJobQueue;
-  /** Relays committed events and runs every job, until nothing is left. */
-  settle(): Promise<void>;
+  /**
+   * Relays committed events and runs every job, until nothing is left. Throws when a
+   * job fails for good, unless the test expects that.
+   */
+  settle(options?: { allowFailures?: boolean }): Promise<void>;
   createCustomer(name?: string): Promise<{ id: string; code: string }>;
   /** A signed-in client. `as('customer', customerId)` acts for that account. */
   as(role: Role, customerId?: string): Promise<TestClient>;
@@ -54,15 +57,19 @@ export async function createTestApp(): Promise<TestApp> {
     await prisma.carrier.upsert({ where: { id }, create: { id, name: id }, update: {} });
   }
 
-  const settle = async (): Promise<void> => {
+  const settle: TestApp['settle'] = async ({ allowFailures = false } = {}) => {
+    const failedBefore = jobs.failed.length;
     for (let round = 0; round < 20; round++) {
       await jobs.tick('outbox-relay');
       await jobs.drain();
       const left = await prisma.outboxEvent.count({ where: { publishedAt: null } });
+      const failed = jobs.failed[failedBefore];
+      if (failed && !allowFailures) {
+        throw new Error(`Job ${failed.queue}/${failed.name} failed`, { cause: failed.error });
+      }
       if (left === 0) return;
     }
-    const relayError = jobs.failed.find((job) => job.queue === 'outbox-relay')?.error;
-    throw new Error('The outbox did not empty', { cause: relayError });
+    throw new Error('The outbox did not empty');
   };
 
   return {
