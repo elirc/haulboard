@@ -1,5 +1,6 @@
 import type { DomainEvent, DomainEventType } from '@haulboard/contracts';
 import { Injectable } from '@nestjs/common';
+import { runWithCorrelation } from '../http/correlation';
 import type { Job } from '../jobs/job-queue';
 import { ProcessorRegistry } from '../jobs/processor-registry';
 import { PrismaService, type Tx } from '../prisma/prisma.service';
@@ -29,7 +30,13 @@ export class EventConsumers {
     this.processors.register({
       queue: consumerQueue(consumer.name),
       concurrency: consumer.concurrency,
-      handle: (job: Job) => consumer.handle(job.data as DomainEvent),
+      handle: (job: Job) => {
+        const event = job.data as DomainEvent;
+        // Logs of the consumer carry the id of the request that caused the event.
+        return event.correlationId
+          ? runWithCorrelation(event.correlationId, () => consumer.handle(event))
+          : consumer.handle(event);
+      },
     });
   }
 

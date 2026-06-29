@@ -92,6 +92,7 @@ CREATE TABLE "sessions" (
 -- CreateTable
 CREATE TABLE "outbox_events" (
     "id" BIGSERIAL NOT NULL,
+    "public_id" UUID NOT NULL DEFAULT gen_random_uuid(),
     "type" TEXT NOT NULL,
     "version" INTEGER NOT NULL DEFAULT 1,
     "customer_id" UUID,

@@ -1,5 +1,6 @@
 import type { DomainEvent } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
+import { ProcessorRegistry } from '../../src/platform/jobs/processor-registry';
 import { EventConsumers } from '../../src/platform/outbox/event-consumers';
 import { OutboxRelay } from '../../src/platform/outbox/outbox-relay';
 import { OutboxService } from '../../src/platform/outbox/outbox.service';
@@ -47,10 +48,45 @@ describe('outbox', () => {
     expect(await relay.relayBatch()).toBe(0);
   });
 
+  it('carries an event from publish() to a consumer', async () => {
+    const seen: DomainEvent[] = [];
+    t.app.get(EventConsumers).register({
+      name: 'outbox-test',
+      events: ['stock.low'],
+      handle: async (incoming) => {
+        seen.push(incoming);
+      },
+    });
+    await t.app.get(ProcessorRegistry).startAll();
+
+    const skuId = randomUUID();
+    await prisma.transaction((tx) =>
+      outbox.publish(tx, {
+        type: 'stock.low',
+        aggregate: { type: 'sku', id: skuId },
+        payload: { skuId, available: 2, threshold: 5 },
+      }),
+    );
+    await t.settle();
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({
+      type: 'stock.low',
+      publicId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      payload: { skuId, available: 2, threshold: 5 },
+    });
+  });
+
   it('runs a consumer once per event, and again if the first try failed', async () => {
     const consumers = t.app.get(EventConsumers);
     const { id } = await t.prisma.outboxEvent.create({
-      data: { type: 'shipment.created', aggregateType: 'shipment', aggregateId: 'x', payload: {} },
+      data: {
+        type: 'shipment.created',
+        aggregateType: 'shipment',
+        aggregateId: 'x',
+        payload: {},
+        publishedAt: new Date(),
+      },
     });
     const incoming = { id: id.toString() } as DomainEvent;
     const work = jest
