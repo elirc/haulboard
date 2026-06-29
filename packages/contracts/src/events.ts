@@ -69,6 +69,8 @@ export type DomainEventType = keyof DomainEventPayloads;
 
 export interface DomainEvent<T extends DomainEventType = DomainEventType> {
   id: string;
+  /** For the outside world, which never sees `id`. */
+  publicId: string;
   type: T;
   version: number;
   occurredAt: string;

@@ -7,6 +7,7 @@ coverage/
 *.log
 !docs/**/*.log
 *.tsbuildinfo
+packages/db/src/generated/
 playwright-report/
 test-results/
 storage/

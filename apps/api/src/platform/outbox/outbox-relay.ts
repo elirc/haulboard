@@ -9,6 +9,9 @@ import { consumerQueue, EventConsumers } from './event-consumers';
 
 const BATCH_SIZE = 200;
 
+/** With a base of 2 seconds, the last try comes a little over an hour after the first. */
+const CONSUMER_ATTEMPTS = 12;
+
 /** Moves committed events from the outbox to one queue per consumer. */
 @Injectable()
 export class OutboxRelay implements JobProcessor, OnModuleInit {
@@ -54,7 +57,7 @@ export class OutboxRelay implements JobProcessor, OnModuleInit {
         for (const consumer of this.consumers.interestedIn(row.type)) {
           await this.jobs.add(consumerQueue(consumer), row.type, event, {
             jobId: `${consumer}-${row.id}`,
-            attempts: 6,
+            attempts: CONSUMER_ATTEMPTS,
             backoffMs: 2000,
           });
         }
@@ -71,6 +74,7 @@ export class OutboxRelay implements JobProcessor, OnModuleInit {
 function toDomainEvent(row: OutboxEvent): DomainEvent {
   return {
     id: row.id.toString(),
+    publicId: row.publicId,
     type: row.type as DomainEventType,
     version: row.version,
     occurredAt: row.occurredAt.toISOString(),

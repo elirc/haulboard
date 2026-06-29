@@ -12,6 +12,7 @@ idempotent.
 ```json
 {
   "id": "184467",
+  "publicId": "c1a5f0de-6d2f-4f0e-9a43-7f7f4f1b2a90",
   "type": "shipment.status_changed",
   "version": 1,
   "occurredAt": "2026-07-14T09:31:07.000Z",
