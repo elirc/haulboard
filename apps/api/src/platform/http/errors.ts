@@ -36,6 +36,16 @@ export class ForbiddenError extends DomainError {
   }
 }
 
+/** The filter adds a `Retry-After` header. */
+export class RateLimitedError extends DomainError {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message = 'Too many tries. Wait a while and try again',
+  ) {
+    super(429, 'rate_limited', message, { retryAfterSeconds });
+  }
+}
+
 export class UnauthorizedError extends DomainError {
   constructor(message = 'Sign in to continue') {
     super(401, 'unauthorized', message);
