@@ -20,10 +20,11 @@ describe('outbox', () => {
   });
   afterAll(() => t.close());
 
+  const place = { city: 'Chicago', region: 'IL', postalCode: '60607', country: 'US' };
   const event = (id = randomUUID()) => ({
     type: 'shipment.created' as const,
     aggregate: { type: 'shipment', id },
-    payload: { reference: 'SHP-TEST' },
+    payload: { reference: 'SHP-TEST', origin: place, destination: place },
   });
 
   it('drops the event when the change is rolled back', async () => {

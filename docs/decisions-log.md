@@ -10,3 +10,4 @@ belongs in an [ADR](adr/README.md) instead.
 | 3 | 15 Jun | NestJS 11, TypeScript 5.9, Prisma 7 | NestJS 12 ships as ES modules only, and parts of our test and lint tooling do not support newer TypeScript yet |
 | 4 | 16 Jun | Host ports 5470, 6470, 3400, 5400 and 4701 to 4703 | They rarely collide with other local projects |
 | 5 | 16 Jun | Tests can run jobs in memory; CI also runs them on real Redis | Contributors without Docker can still run most of the suite |
+| 6 | 29 Jun | A pickup scan clears an `exception` | A label can fail and be bought again, or a first pickup can be missed. When the carrier then has the goods, there is nothing left to solve |

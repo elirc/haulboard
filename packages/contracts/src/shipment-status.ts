@@ -10,13 +10,16 @@ export const SHIPMENT_STATUSES = [
 ] as const;
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 
+/** Who said so. Carriers are named: `carrier:pronghorn`. */
+export type StatusSource = `carrier:${string}` | 'driver' | 'user' | 'api' | 'system';
+
 const TRANSITIONS: Record<ShipmentStatus, readonly ShipmentStatus[]> = {
   created: ['booked', 'cancelled'],
   booked: ['picked_up', 'cancelled', 'exception'],
   picked_up: ['in_transit', 'exception'],
   in_transit: ['out_for_delivery', 'exception'],
   out_for_delivery: ['delivered', 'in_transit', 'exception'],
-  exception: ['in_transit', 'out_for_delivery', 'delivered', 'cancelled'],
+  exception: ['picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'cancelled'],
   delivered: [],
   cancelled: [],
 };

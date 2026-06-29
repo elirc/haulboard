@@ -31,12 +31,12 @@ every consumer has moved.
 
 | Event | Published by | Payload | Consumers |
 | --- | --- | --- | --- |
-| `shipment.created` | shipments | reference, origin, destination | audit |
+| `shipment.created` | shipments | reference, origin, destination (city, region, postal code, country) | audit |
 | `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications, audit |
 | `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting, audit |
 | `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
 | `shipment.exception` | shipments | reason, legId | webhooks, notifications |
-| `shipment.cancelled` | shipments | reason, cancelledBy | carriers (void label), billing, webhooks, notifications |
+| `shipment.cancelled` | shipments | reference, reason, cancelledBy (customer, staff or system) | carriers (void label), billing, webhooks, notifications |
 | `label.ready` | carriers | shipmentId, legId, trackingNumber | shipments, notifications |
 | `label.failed` | carriers | shipmentId, legId, operation (buy or void), reason | shipments, notifications |
 | `tracking.event_recorded` | tracking | shipmentId, legId, status (ours, or null), location, occurredAt, receivedAt | shipments |
@@ -53,6 +53,8 @@ every consumer has moved.
 
 ### Notes
 
+- **Places, not people.** Events are kept, relayed and sent to customers, so
+  `shipment.created` carries places without names, streets or phone numbers.
 - **One change, sometimes two events.** Every transition publishes
   `shipment.status_changed`. Reaching `booked`, `delivered`, `exception` or
   `cancelled` also publishes its own event, in the same transaction. A consumer

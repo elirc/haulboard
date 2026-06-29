@@ -34,6 +34,11 @@ describe('shipment status transitions', () => {
     expect(canTransition('cancelled', 'exception', { allowReopen: true })).toBe(false);
   });
 
+  it('lets a pickup clear an exception, such as a failed label or a missed pickup', () => {
+    expect(canTransition('exception', 'picked_up')).toBe(true);
+    expect(canTransition('exception', 'booked', { allowSkips: true })).toBe(false);
+  });
+
   it('can cancel until the goods are picked up', () => {
     expect(nextStatuses('booked')).toContain('cancelled');
     expect(nextStatuses('picked_up')).not.toContain('cancelled');

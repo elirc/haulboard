@@ -19,6 +19,7 @@ stateDiagram-v2
   out_for_delivery --> delivered
   out_for_delivery --> in_transit
   out_for_delivery --> exception
+  exception --> picked_up
   exception --> in_transit
   exception --> out_for_delivery
   exception --> delivered
