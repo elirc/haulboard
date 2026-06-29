@@ -20,10 +20,10 @@ export class SessionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
-
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    // Before the public check, because sign-in and sign-out change the session too.
     this.checkOrigin(req);
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
 
     const token: unknown = req.cookies?.[SESSION_COOKIE];
     const user = typeof token === 'string' ? await this.sessions.resolve(token) : null;

@@ -68,8 +68,9 @@ describe('sign in', () => {
 
   it('refuses writes from another origin', async () => {
     const admin = await t.as('admin');
-    await admin.get('/internal/queues').set('Origin', 'https://evil.example').expect(200);
-    await admin.post('/api/none').set('Origin', 'https://evil.example').expect(404);
+    await admin.post('/api/auth/logout').set('Origin', 'https://evil.example').expect(403);
+    await admin.get('/api/auth/me').expect(200);
+    await admin.post('/api/auth/logout').set('Origin', 'http://localhost:5400').expect(204);
   });
 
   it('keeps routes private and checks the role', async () => {
