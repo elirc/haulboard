@@ -36,9 +36,14 @@ import { PrismaService } from './prisma/prisma.service';
   ],
 })
 export class PlatformModule implements OnApplicationShutdown {
-  constructor(private readonly jobs: JobQueue) {}
+  constructor(
+    private readonly jobs: JobQueue,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async onApplicationShutdown(): Promise<void> {
+    // Runs after HTTP has closed. Jobs still need the database until they are done.
     await this.jobs.close();
+    await this.prisma.client.$disconnect();
   }
 }

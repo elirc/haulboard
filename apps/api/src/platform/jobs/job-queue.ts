@@ -1,5 +1,9 @@
 export interface JobOptions {
-  /** A second job with the same id is ignored while the first one exists. */
+  /**
+   * A second job with the same id is ignored while the queue remembers the first:
+   * up to an hour after it succeeded and 7 days after it failed for good. Not a
+   * plain number, and no ":" (BullMQ refuses both).
+   */
   jobId?: string;
   delayMs?: number;
   /** Total tries, including the first. Default 1. */
@@ -43,6 +47,12 @@ export abstract class JobQueue {
 /** Throw from a handler when trying again cannot help. */
 export class UnrecoverableJobError extends Error {
   override readonly name = 'UnrecoverableJobError';
+}
+
+export function assertJobId(jobId: string | undefined): void {
+  if (jobId !== undefined && (/^\d+$/.test(jobId) || jobId.includes(':') || jobId === '')) {
+    throw new Error(`Job id "${jobId}" must not be a number or contain ":"`);
+  }
 }
 
 export function backoffDelay(attemptsMade: number, baseMs: number, random = Math.random): number {

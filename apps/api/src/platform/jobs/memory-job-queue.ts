@@ -1,4 +1,5 @@
 import {
+  assertJobId,
   backoffDelay,
   JobQueue,
   UnrecoverableJobError,
@@ -32,6 +33,7 @@ export class MemoryJobQueue extends JobQueue {
   private nextId = 1;
 
   async add<T>(queue: string, name: string, data: T, options: JobOptions = {}): Promise<void> {
+    assertJobId(options.jobId);
     const id = options.jobId ?? String(this.nextId++);
     const key = `${queue}:${id}`;
     if (this.seenIds.has(key)) return;

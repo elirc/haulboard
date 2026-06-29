@@ -23,9 +23,13 @@ describe('pagination', () => {
   it('uses the id to break ties', () => {
     const cursor = encodeCursor(row('b', 2));
     expect(afterCursor(cursor)).toEqual({
-      OR: [
-        { createdAt: { lt: row('b', 2).createdAt } },
-        { createdAt: row('b', 2).createdAt, id: { lt: 'b' } },
+      AND: [
+        {
+          OR: [
+            { createdAt: { lt: row('b', 2).createdAt } },
+            { createdAt: row('b', 2).createdAt, id: { lt: 'b' } },
+          ],
+        },
       ],
     });
   });

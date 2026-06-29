@@ -6,7 +6,7 @@ module.exports = async () => {
   const url =
     process.env.TEST_DATABASE_URL ??
     'postgresql://haulboard:haulboard@localhost:5470/haulboard_test';
-  if (!/test|haulboard_\w+/.test(new URL(url).pathname)) {
+  if (!/_test$/.test(new URL(url).pathname)) {
     throw new Error(`Refusing to run tests against ${new URL(url).pathname}`);
   }
   execSync('pnpm exec prisma migrate deploy', {

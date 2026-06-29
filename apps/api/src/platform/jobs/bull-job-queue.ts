@@ -3,6 +3,7 @@ import { Queue, UnrecoverableError, Worker, type Job as BullJob } from 'bullmq';
 import { Redis } from 'ioredis';
 import { runWithCorrelation } from '../http/correlation';
 import {
+  assertJobId,
   backoffDelay,
   JobQueue,
   UnrecoverableJobError,
@@ -19,11 +20,13 @@ export class BullJobQueue extends JobQueue {
 
   constructor(redisUrl: string) {
     super();
-    this.connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+    // Adding a job fails quickly while Redis is down, so that a request does not hang.
+    this.connection = new Redis(redisUrl, { maxRetriesPerRequest: 2 });
     this.connection.on('error', (error) => this.logger.error(`Redis: ${error.message}`));
   }
 
   async add<T>(queue: string, name: string, data: T, options: JobOptions = {}): Promise<void> {
+    assertJobId(options.jobId);
     await this.queue(queue).add(name, data, {
       jobId: options.jobId,
       delay: options.delayMs,
@@ -35,7 +38,7 @@ export class BullJobQueue extends JobQueue {
   }
 
   async start(processor: JobProcessor): Promise<void> {
-    const connection = this.connection.duplicate();
+    const connection = this.connection.duplicate({ maxRetriesPerRequest: null });
     const worker = new Worker(
       processor.queue,
       async (job: BullJob) => {
@@ -66,11 +69,11 @@ export class BullJobQueue extends JobQueue {
         },
       },
     );
-    worker.on('failed', (job, error) =>
-      this.logger.warn(
-        `${processor.queue}/${job?.name} try ${job?.attemptsMade}: ${error.message}`,
-      ),
-    );
+    worker.on('failed', (job, error) => {
+      const message = `${processor.queue}/${job?.name} try ${job?.attemptsMade}: ${error.message}`;
+      if (job?.finishedOn) this.logger.error(`${message} (gave up, job ${job.id})`);
+      else this.logger.warn(message);
+    });
     worker.on('error', (error) => this.logger.error(`${processor.queue}: ${error.message}`));
     this.workers.push({ worker, connection });
 

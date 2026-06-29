@@ -45,6 +45,12 @@ describe('MemoryJobQueue', () => {
   });
 });
 
+describe('job ids', () => {
+  it.each(['42', 'a:b', ''])('refuses %p, as BullMQ does', async (jobId) => {
+    await expect(new MemoryJobQueue().add('q', 'work', {}, { jobId })).rejects.toThrow('Job id');
+  });
+});
+
 describe('backoffDelay', () => {
   it('doubles each time and adds at most 20% jitter', () => {
     expect(backoffDelay(1, 1000, () => 0)).toBe(1000);

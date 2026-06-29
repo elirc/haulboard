@@ -21,11 +21,14 @@ export function decodeCursor(cursor: string): Cursor {
   return { createdAt, id };
 }
 
-/** Prisma filter for the rows after the cursor. */
+/**
+ * Prisma filter for the rows after the cursor. It sits under `AND`, so it can be
+ * spread next to a filter that has an `OR` of its own.
+ */
 export function afterCursor(cursor: string | undefined) {
   if (!cursor) return {};
   const { createdAt, id } = decodeCursor(cursor);
-  return { OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }] };
+  return { AND: [{ OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }] }] };
 }
 
 /** Ask the database for `limit + 1` rows, then pass them here. */
