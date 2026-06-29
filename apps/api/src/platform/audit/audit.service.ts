@@ -1,6 +1,6 @@
 import type { Prisma } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
-import type { AuthContext } from '../auth/auth-context';
+import type { Caller } from '../auth/auth-context';
 import { PrismaService, type Tx } from '../prisma/prisma.service';
 
 export interface AuditEntry {
@@ -15,12 +15,12 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Pass the transaction of the change, so there is no change without its audit row. */
-  async record(auth: AuthContext | null, entry: AuditEntry, tx?: Tx): Promise<void> {
+  async record(caller: Caller, entry: AuditEntry, tx?: Tx): Promise<void> {
     await (tx ?? this.prisma.client).auditLog.create({
       data: {
-        actorType: auth?.kind ?? 'system',
-        actorId: auth?.actorId ?? null,
-        ip: auth?.ip ?? null,
+        actorType: caller.kind,
+        actorId: caller.actorId,
+        ip: caller.kind === 'system' ? null : (caller.ip ?? null),
         action: entry.action,
         entityType: entry.entity.type,
         entityId: entry.entity.id,

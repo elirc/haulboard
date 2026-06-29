@@ -11,6 +11,20 @@ export interface AuthContext {
   ip?: string | null;
 }
 
-export function isStaff(auth: AuthContext): boolean {
-  return STAFF_ROLES.includes(auth.role);
+/** Work without a person behind it: jobs, consumers, carrier events. See ADR 0002. */
+export interface SystemContext {
+  kind: 'system';
+  /** Which part of the system, for the audit log: "billing", "tracking". */
+  actorId: string;
+}
+
+export type Caller = AuthContext | SystemContext;
+
+export function systemContext(name: string): SystemContext {
+  return { kind: 'system', actorId: name };
+}
+
+/** Staff and the system itself see every customer account. */
+export function seesAllAccounts(caller: Caller): boolean {
+  return caller.kind === 'system' || STAFF_ROLES.includes(caller.role);
 }

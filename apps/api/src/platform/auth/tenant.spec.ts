@@ -1,4 +1,4 @@
-import type { AuthContext } from './auth-context';
+import { systemContext, type AuthContext } from './auth-context';
 import { customerForWrite, scopeToTenant } from './tenant';
 
 const caller = (role: AuthContext['role'], customerId: string | null = null): AuthContext => ({
@@ -14,8 +14,9 @@ describe('scopeToTenant', () => {
     expect(where).toEqual({ id: 'x', customerId: 'acct-a' });
   });
 
-  it('leaves staff queries alone', () => {
+  it('leaves staff and system queries alone', () => {
     expect(scopeToTenant(caller('dispatcher'), { id: 'x' })).toEqual({ id: 'x' });
+    expect(scopeToTenant(systemContext('billing'), { id: 'x' })).toEqual({ id: 'x' });
   });
 
   it('refuses drivers and customers without an account', () => {
