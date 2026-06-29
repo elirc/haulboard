@@ -12,7 +12,8 @@ export function RequireSession() {
   if (session.isPending) return <Loading />;
   if (!session.data) return <ErrorState error={session.error} onRetry={() => session.refetch()} />;
 
-  const { ended } = session.data;
-  const state: SignInState = { ended, from: ended === 'signed-out' ? undefined : location };
+  const { ended, lastUserId } = session.data;
+  const from = ended === 'signed-out' ? undefined : location;
+  const state: SignInState = { ended, lastUserId, from };
   return <Navigate to="/sign-in" replace state={state} />;
 }

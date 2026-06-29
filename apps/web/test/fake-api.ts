@@ -10,14 +10,15 @@ interface FakeRequest {
   body: unknown;
   headers: Headers;
 }
-type FakeRoutes = Record<string, (request: FakeRequest) => FakeAnswer>;
+type FakeRoutes = Record<string, (request: FakeRequest) => FakeAnswer | Promise<FakeAnswer>>;
 
 /**
  * Stands in for the API. Routes are keyed by method and path:
  *
  *     const calls = fakeApi({ 'GET /api/shipments': () => ({ body: { items: [], nextCursor: null } }) });
  *
- * Returns the calls that were made, newest last, such as `GET /api/shipments`.
+ * A route may return a promise, to answer late. The result is the list of calls so far,
+ * newest last, such as `GET /api/shipments`.
  */
 export function fakeApi(routes: FakeRoutes): string[] {
   const calls: string[] = [];
@@ -27,15 +28,17 @@ export function fakeApi(routes: FakeRoutes): string[] {
     const key = `${init?.method ?? 'GET'} ${url.pathname}`;
     calls.push(key);
 
+    const answer = await routes[key]?.({
+      query: url.searchParams,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      headers: new Headers(init?.headers),
+    });
+    init?.signal?.throwIfAborted();
     const {
       status = 200,
       body,
       headers,
-    } = routes[key]?.({
-      query: url.searchParams,
-      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
-      headers: new Headers(init?.headers),
-    }) ?? failure(501, 'no_fake', `The test has no answer for ${key}`);
+    } = answer ?? failure(501, 'no_fake', `The test has no answer for ${key}`);
     const text = typeof body === 'string' ? body : JSON.stringify(body);
     return new Response(text ?? null, { status, headers });
   };

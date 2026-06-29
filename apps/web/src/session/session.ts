@@ -8,9 +8,10 @@ import {
 } from '@tanstack/react-query';
 import { api, RequestError } from '../api/client';
 
-/** Who is signed in. Without a user, `ended` says what happened to the last session, if any. */
+/** Who is signed in. Without a user, it says what happened to the last session, if any. */
 export type Session =
-  { user: CurrentUser } | { user: null; ended: 'signed-out' | 'expired' | null };
+  | { user: CurrentUser }
+  | { user: null; ended: 'signed-out' | 'expired' | null; lastUserId: string | null };
 
 const SESSION_KEY = ['session'];
 
@@ -25,8 +26,8 @@ const sessionQuery = queryOptions({
       if (!(error instanceof RequestError) || error.status !== 401) throw error;
       const before = client.getQueryData<Session>(SESSION_KEY);
       forgetPreviousUser(client, null);
-      if (before?.user) return { user: null, ended: 'expired' };
-      return before ?? { user: null, ended: null };
+      if (before?.user) return { user: null, ended: 'expired', lastUserId: before.user.id };
+      return before ?? { user: null, ended: null, lastUserId: null };
     }
   },
 });
@@ -46,10 +47,7 @@ export function useSignIn() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: LoginInput) => api.post<{ user: CurrentUser }>('/api/auth/login', input),
-    onSuccess: ({ user }) => {
-      forgetPreviousUser(client, user);
-      client.setQueryData<Session>(SESSION_KEY, { user });
-    },
+    onSuccess: ({ user }) => setSession(client, { user }),
   });
 }
 
@@ -57,10 +55,7 @@ export function useSignOut() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<void>('/api/auth/logout'),
-    onSuccess: () => {
-      forgetPreviousUser(client, null);
-      client.setQueryData<Session>(SESSION_KEY, { user: null, ended: 'signed-out' });
-    },
+    onSuccess: () => setSession(client, { user: null, ended: 'signed-out', lastUserId: null }),
   });
 }
 
@@ -68,6 +63,13 @@ export function useSignOut() {
 export function recheckSession(client: QueryClient): void {
   const session = client.getQueryData<Session>(SESSION_KEY);
   if (session?.user) void client.invalidateQueries({ queryKey: SESSION_KEY });
+}
+
+async function setSession(client: QueryClient, session: Session): Promise<void> {
+  // The answer to a check that is still under way is about the session before this one.
+  await client.cancelQueries({ queryKey: SESSION_KEY });
+  forgetPreviousUser(client, session.user);
+  client.setQueryData(SESSION_KEY, session);
 }
 
 /** Devices are shared, so nothing loaded for one person may show up for the next. */
