@@ -122,13 +122,13 @@ function toRequestError(response: Response, answer: unknown): RequestError {
       details,
     );
   }
-  // Something in front of the API answered, such as nginx while the API restarts.
-  return new RequestError(
-    'Haulboard is not available right now. Try again in a moment.',
-    response.status,
-    'bad_answer',
-    requestId,
-  );
+  // Something in front of the API answered. A 5xx is nginx while the API restarts. A 4xx is
+  // about the request, such as 413 for a file that is too large, and will not pass.
+  const message =
+    response.status >= 500
+      ? 'Haulboard is not available right now. Try again in a moment.'
+      : `The server refused this request (${response.status})`;
+  return new RequestError(message, response.status, 'bad_answer', requestId);
 }
 
 function isApiError(answer: unknown): answer is ApiError {
