@@ -1,0 +1,38 @@
+/// Prices for one customer, or for everybody when `customer_id` is null.
+/// A constraint in the migration keeps two cards of one customer from overlapping.
+model RateCard {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId       String?   @map("customer_id") @db.Uuid
+  name             String
+  currency         String    @default("USD") @db.Char(3)
+  /// First and last day, both included, in UTC. No last day means until further notice.
+  validFrom        DateTime  @map("valid_from") @db.Date
+  validTo          DateTime? @map("valid_to") @db.Date
+  /// Hundredths of a percent of the base price: 1250 is 12.5%.
+  fuelSurchargeBps Int       @default(0) @map("fuel_surcharge_bps")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Not SetNull: a customer's card must never turn into the default card.
+  customer Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lines    RateCardLine[]
+
+  @@index([customerId, validFrom])
+  @@map("rate_cards")
+}
+
+model RateCardLine {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rateCardId   String       @map("rate_card_id") @db.Uuid
+  serviceLevel ServiceLevel @map("service_level")
+  zone         Int          @db.SmallInt
+  /// Top of the weight band, included. A band starts where the one below it ends.
+  maxWeightLb  Int          @map("max_weight_lb")
+  /// Per parcel.
+  priceCents   Int          @map("price_cents")
+
+  rateCard RateCard @relation(fields: [rateCardId], references: [id], onDelete: Cascade)
+
+  @@unique([rateCardId, serviceLevel, zone, maxWeightLb], map: "rate_card_lines_band_key")
+  @@map("rate_card_lines")
+}

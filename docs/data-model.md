@@ -136,6 +136,15 @@ A notification belongs to one user, not to an account, and is read by `user_id`.
 `notification_preferences` holds only what someone changed; the defaults are in
 `packages/contracts`.
 
+**Rate cards.** A card belongs to one customer, or to nobody: that is the default
+card, used by every customer without a card of their own. `valid_from` and
+`valid_to` are calendar days in UTC, both included, and a constraint stops two cards
+of the same customer and currency from covering the same day. Each
+`rate_card_lines` row is a price per parcel for a service level, a zone (1 to 8) and
+a weight band. Bands are in whole pounds, not grams, because that is the unit we bill
+in. A line holds only the top of its band, so bands cannot overlap or leave a gap.
+Prices are frozen once a card starts; new prices need a new card.
+
 A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
 `storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
 issued invoice never changes; corrections are new charges.
