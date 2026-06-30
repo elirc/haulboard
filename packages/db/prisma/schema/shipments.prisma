@@ -89,6 +89,8 @@ model Shipment {
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([reference(ops: raw("gin_trgm_ops")), customerRef(ops: raw("gin_trgm_ops"))], type: Gin, map: "shipments_search_idx")
   @@map("shipments")
 }
 
@@ -132,9 +134,10 @@ model Parcel {
 model ShipmentStatusHistory {
   id         BigInt         @id @default(autoincrement())
   shipmentId String         @map("shipment_id") @db.Uuid
-  fromStatus ShipmentStatus @map("from_status")
+  /// Null in the first row, which records the creation.
+  fromStatus ShipmentStatus? @map("from_status")
   toStatus   ShipmentStatus @map("to_status")
-  /// "carrier:pronghorn", "driver", "user" or "system"
+  /// StatusSource in the contracts: "carrier:pronghorn", "driver", "user", "api" or "system"
   source     String
   reason     String?
   actorId    String?        @map("actor_id") @db.Uuid
