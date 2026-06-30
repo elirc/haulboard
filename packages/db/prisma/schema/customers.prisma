@@ -21,6 +21,7 @@ model Customer {
   addresses CustomerAddress[]
   quotes    Quote[]
   shipments Shipment[]
+  skus      Sku[]
 
   @@map("customers")
 }

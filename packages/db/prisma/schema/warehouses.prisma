@@ -1,0 +1,115 @@
+enum BinKind {
+  dock
+  storage
+  packing
+
+  @@map("bin_kind")
+}
+
+enum StockMovementKind {
+  receive
+  move
+  reserve
+  release
+  ship
+  adjust
+
+  @@map("stock_movement_kind")
+}
+
+model Warehouse {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code      String   @unique
+  name      String
+  /// IANA name. Only for display and daily cut-offs; every time is stored in UTC.
+  timeZone  String   @map("time_zone")
+  /// Same shape as a shipment address.
+  address   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bins Bin[]
+
+  @@map("warehouses")
+}
+
+model Bin {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  warehouseId String   @map("warehouse_id") @db.Uuid
+  code        String
+  zone        String
+  kind        BinKind
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  stockLevels StockLevel[]
+  movements   StockMovement[]
+
+  @@unique([warehouseId, code])
+  @@map("bins")
+}
+
+/// Something a customer keeps with us, under the customer's own item code.
+model Sku {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  code       String
+  name       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer    Customer        @relation(fields: [customerId], references: [id])
+  stockLevels StockLevel[]
+  movements   StockMovement[]
+
+  @@unique([customerId, code])
+  // Target of the foreign keys below, so stock cannot name another customer than its SKU.
+  @@unique([id, customerId])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("skus")
+}
+
+/// One row per SKU and bin. Only StockService writes to it.
+model StockLevel {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  skuId      String   @map("sku_id") @db.Uuid
+  binId      String   @map("bin_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  onHand     Int      @default(0) @map("on_hand")
+  /// The part of `on_hand` that is promised to orders.
+  reserved   Int      @default(0)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sku Sku @relation(fields: [skuId, customerId], references: [id, customerId])
+  bin Bin @relation(fields: [binId], references: [id])
+
+  @@unique([skuId, binId])
+  @@map("stock_levels")
+}
+
+/// Append-only: a trigger refuses updates and deletes. Per SKU and bin, the
+/// changes add up to the stock level.
+model StockMovement {
+  id             BigInt            @id @default(autoincrement())
+  kind           StockMovementKind
+  skuId          String            @map("sku_id") @db.Uuid
+  binId          String            @map("bin_id") @db.Uuid
+  customerId     String            @map("customer_id") @db.Uuid
+  onHandChange   Int               @map("on_hand_change")
+  reservedChange Int               @map("reserved_change")
+  /// What it was for: "receipt", "order". Empty for a manual adjustment.
+  causeType      String?           @map("cause_type")
+  causeId        String?           @map("cause_id")
+  /// Always set for an adjustment.
+  reason         String?
+  /// "user", "api_key" or "system", as in the audit log.
+  actorType      String            @map("actor_type")
+  actorId        String            @map("actor_id")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sku Sku @relation(fields: [skuId, customerId], references: [id, customerId])
+  bin Bin @relation(fields: [binId], references: [id])
+
+  @@index([skuId, id])
+  @@map("stock_movements")
+}
