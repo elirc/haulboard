@@ -24,6 +24,9 @@ model User {
   customer Customer? @relation(fields: [customerId], references: [id])
   sessions Session[]
 
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
   @@index([customerId])
   @@map("users")
 }
