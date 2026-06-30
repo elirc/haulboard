@@ -11,3 +11,5 @@ belongs in an [ADR](adr/README.md) instead.
 | 4 | 16 Jun | Host ports 5470, 6470, 3400, 5400 and 4701 to 4703 | They rarely collide with other local projects |
 | 5 | 16 Jun | Tests can run jobs in memory; CI also runs them on real Redis | Contributors without Docker can still run most of the suite |
 | 6 | 29 Jun | A pickup scan clears an `exception` | A label can fail and be bought again, or a first pickup can be missed. When the carrier then has the goods, there is nothing left to solve |
+| 7 | 30 Jun | A shipment has no legs until it is booked | A leg needs a carrier, and before the booking nobody has chosen one |
+| 8 | 30 Jun | Lists search with a trigram index (`pg_trgm`) | People paste any part of a reference. `LIKE '%text%'` without it reads all 500,000 shipments |

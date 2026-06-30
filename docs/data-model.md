@@ -46,7 +46,7 @@ erDiagram
 | `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
 | `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet |
 | `parcels` | Weight in grams, size in millimetres |
-| `shipment_status_history` | From, to, source, who, when it happened, when we heard |
+| `shipment_status_history` | From (empty for the creation), to, source, who, when it happened, when we heard |
 | `tracking_events` | About 10 per shipment. By far the largest table |
 
 ## Warehouse tables

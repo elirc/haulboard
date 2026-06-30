@@ -49,10 +49,10 @@ export const listShipmentsQuerySchema = pageQuerySchema
   );
 export type ListShipmentsQuery = z.output<typeof listShipmentsQuerySchema>;
 
-/** `POST /api/shipments/:id/cancel` */
-export const cancelShipmentSchema = z.object({
-  reason: z.string().trim().min(1).max(500).optional(),
-});
+/** `POST /api/shipments/:id/cancel`. The body can be left out. */
+export const cancelShipmentSchema = z
+  .object({ reason: z.string().trim().min(1).max(500).optional() })
+  .default({});
 export type CancelShipmentInput = z.infer<typeof cancelShipmentSchema>;
 
 /**
