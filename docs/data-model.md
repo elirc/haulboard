@@ -40,8 +40,9 @@ erDiagram
 | Table | Notes |
 | --- | --- |
 | `customers` | Account. `code`, billing terms, currency, status |
-| `users` | One role each. `customer_id` is set only for the `customer` role |
+| `users` | One role each. `customer_id` is set only for the `customer` role. No password hash until the user has chosen a password |
 | `sessions` | Hash of the session token, expiry, last seen |
+| `password_tokens` | Hash of the token in a set-password link, expiry. At most one per user, deleted when used |
 | `quotes`, `quote_options` | A quote expires after 7 days. Options hold the price per carrier service |
 | `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
 | `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet |

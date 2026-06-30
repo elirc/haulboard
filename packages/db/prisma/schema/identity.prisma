@@ -13,7 +13,8 @@ model User {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String    @unique
   name         String
-  passwordHash String    @map("password_hash")
+  /// Null until the user has set a password.
+  passwordHash String?   @map("password_hash")
   role         UserRole
   /// Set only for the customer role.
   customerId   String?   @map("customer_id") @db.Uuid
@@ -21,8 +22,9 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  customer Customer? @relation(fields: [customerId], references: [id])
-  sessions Session[]
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  sessions      Session[]
+  passwordToken PasswordToken?
 
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -44,4 +46,17 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// Lets a user choose a password once. A user has at most one; a new one replaces it.
+model PasswordToken {
+  userId    String   @id @map("user_id") @db.Uuid
+  /// SHA-256 of the token. The token itself is only ever in the link.
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_tokens")
 }
