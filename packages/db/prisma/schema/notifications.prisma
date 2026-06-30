@@ -1,0 +1,33 @@
+/// Belongs to one user, so it is always read by `user_id`. That is narrower than the
+/// customer account, and dispatchers have no account.
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  /// The domain event type, such as "shipment.delivered".
+  type        String
+  title       String
+  body        String?
+  subjectType String    @map("subject_type")
+  subjectId   String    @map("subject_id")
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("notifications")
+}
+
+/// Only what a user has changed. The defaults are in packages/contracts.
+model NotificationPreference {
+  userId    String   @map("user_id") @db.Uuid
+  eventType String   @map("event_type")
+  inApp     Boolean  @map("in_app")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventType])
+  @@map("notification_preferences")
+}
