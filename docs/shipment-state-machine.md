@@ -1,8 +1,15 @@
 # Shipment state machine
 
-A shipment has one status. It changes only through
-`ShipmentStatusService.transition()`, which checks the table below, writes the
-history row and records the domain event in the same transaction.
+A shipment has one status. It changes only through `ShipmentStatusService`, which
+locks the shipment, checks the table below, writes the history row and records the
+domain events in one transaction. It has two ways in:
+
+- `transition()` for decisions about the whole shipment: book, cancel, raise an
+  exception. It fails with `invalid_transition` when that is not possible.
+- `recordLegStatus()` for what happens to a leg: carrier events, stops, labels. The
+  shipment then follows its legs. Late and repeated reports are ignored, not refused.
+
+The first history row has no `from` and records the creation.
 
 ```mermaid
 stateDiagram-v2
@@ -38,7 +45,7 @@ stateDiagram-v2
 | `out_for_delivery` | On the vehicle for the final stop | carrier event or driver |
 | `delivered` | Handed over. Final | carrier event or proof of delivery |
 | `exception` | Something needs a person: failed attempt, damage, loss, address problem | carrier event, driver or staff |
-| `cancelled` | Stopped before delivery. Final | customer (until pickup) or dispatcher |
+| `cancelled` | Stopped before delivery. Final | customer (until pickup) or dispatcher (also from `exception`) |
 
 ## Skipped steps
 
@@ -57,8 +64,14 @@ from the web app.
 - Event times are compared per leg, with `shipment_legs.status_occurred_at`. An
   event changes the leg's status if it is later, or if it has the same time and is
   a later step. Any other event only appears in the timeline, in its correct place.
-- A carrier's `delivered` also clears an `exception`, even when its time is older.
-  The goods have arrived, whatever we thought was wrong.
+- With the same time, `exception` counts as later than any step except `delivered`, so
+  the result does not depend on which event arrives first.
+- An event that repeats the leg's status only moves the leg's time forward. Otherwise
+  an older `exception` could still come in behind it.
+- Until a leg has its first event, any event counts. The time of a booking comes from
+  our clock, and Tidewater rounds its times down to the minute.
+- `delivered` from a carrier or a driver also clears an `exception`, even when its time
+  is older. The goods have arrived, whatever we thought was wrong.
 - An event more than 15 minutes in the future is recorded and does not change the
   status.
 - `delivered` and `cancelled` are final. Only a dispatcher can reopen a delivered
@@ -72,7 +85,10 @@ its legs:
 - `picked_up` when the first leg is picked up;
 - `in_transit` while any leg other than the last is moving, and between legs;
 - `out_for_delivery` and `delivered` only from the last leg;
-- `exception` when any leg has one.
+- `exception` when a leg has one, until a later leg has the goods.
+
+A new pickup clears an exception as well, for example after a failed label or a missed
+first attempt. Cancelling a shipment cancels every leg that is not delivered yet.
 
 A first leg reporting "delivered" means it reached the hand-over point. It must
 not mark the shipment delivered.
