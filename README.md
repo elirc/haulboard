@@ -55,4 +55,5 @@ pnpm dev
 ```
 
 Read [the architecture](docs/architecture.md) next, then the
-[domain map](docs/domain-map.md).
+[domain map](docs/domain-map.md). [CONTRIBUTING](CONTRIBUTING.md) explains how we
+work.
