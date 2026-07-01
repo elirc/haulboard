@@ -1,0 +1,96 @@
+import {
+  canTransition,
+  isFinalStatus,
+  type ShipmentStatus,
+  type StatusSource,
+} from '@haulboard/contracts';
+
+/** A carrier clock may be a little ahead of ours. Beyond this, the time is wrong. */
+export const FUTURE_TOLERANCE_MS = 15 * 60 * 1000;
+
+/** Which status wins when two reports carry the same time. */
+const STEP: Record<ShipmentStatus, number> = {
+  created: 0,
+  booked: 1,
+  picked_up: 2,
+  in_transit: 3,
+  out_for_delivery: 4,
+  exception: 5,
+  delivered: 6,
+  cancelled: 7,
+};
+
+/** Who can report on a leg. People change the shipment instead. */
+export type ReportSource = Exclude<StatusSource, 'user' | 'api'>;
+
+export interface LegReport {
+  status: ShipmentStatus;
+  occurredAt: Date;
+  source: ReportSource;
+}
+
+/**
+ * - `change`: the leg takes the reported status.
+ * - `confirm`: the leg already has it. Only its time moves forward, so that an older
+ *   event cannot undo it later.
+ * - `ignore`: late, too early, or not possible from here. It stays in the timeline.
+ */
+export type LegDecision = 'change' | 'confirm' | 'ignore';
+
+/** The rules for late, repeated and skipped events. See docs/shipment-state-machine.md. */
+export function decideLeg(
+  leg: { status: ShipmentStatus; statusOccurredAt: Date },
+  report: LegReport,
+  now: Date,
+): LegDecision {
+  const time = report.occurredAt.getTime();
+  const since = leg.statusOccurredAt.getTime();
+  if (time > now.getTime() + FUTURE_TOLERANCE_MS) return 'ignore';
+  if (report.status === leg.status) {
+    return time > since && !isFinalStatus(leg.status) ? 'confirm' : 'ignore';
+  }
+
+  const isScan = report.source !== 'system';
+  if (!canTransition(leg.status, report.status, { allowSkips: isScan })) return 'ignore';
+
+  // The time of a booking comes from our clock. Nothing happens to a leg before it is
+  // booked, but a carrier that rounds to the minute can make it look that way.
+  if (leg.status === 'booked') return 'change';
+  // The goods have arrived, whatever we thought was wrong.
+  if (isScan && leg.status === 'exception' && report.status === 'delivered') return 'change';
+
+  if (time === since) return STEP[report.status] > STEP[leg.status] ? 'change' : 'ignore';
+  return time > since ? 'change' : 'ignore';
+}
+
+const NOT_STARTED: readonly ShipmentStatus[] = ['created', 'booked'];
+
+/**
+ * The leg that says how the shipment is doing: the last one that anything happened to,
+ * or the first when nothing has happened yet. Takes the statuses in travel order.
+ * Returns -1 when every leg is cancelled.
+ */
+export function currentLegIndex(statuses: readonly ShipmentStatus[]): number {
+  const started = statuses.findLastIndex(
+    (status) => status !== 'cancelled' && !NOT_STARTED.includes(status),
+  );
+  return started === -1 ? statuses.findIndex((status) => status !== 'cancelled') : started;
+}
+
+/**
+ * The status of a booked shipment, from the statuses of its legs in travel order.
+ * Once a later leg has the goods, a problem on an earlier leg is over. A leg that was
+ * cancelled and replaced does not count.
+ */
+export function shipmentStatusFromLegs(statuses: readonly ShipmentStatus[]): ShipmentStatus {
+  const active = statuses.filter((status) => status !== 'cancelled');
+  const index = currentLegIndex(active);
+  const current = active[index];
+  if (!current) throw new Error('A shipment without active legs has no status to derive');
+
+  if (current === 'exception' || NOT_STARTED.includes(current)) return current;
+  // Picking up the first leg starts the journey. Picking up a later one continues it.
+  if (current === 'picked_up') return index === 0 ? 'picked_up' : 'in_transit';
+  // Reaching the end of an earlier leg is a hand-over, not a delivery.
+  return index === active.length - 1 ? current : 'in_transit';
+}
