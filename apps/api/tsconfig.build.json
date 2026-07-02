@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": "src" },
+  "compilerOptions": { "rootDir": "src", "allowJs": true },
+  "files": ["src/modules/billing/legacy/tariff.js"],
   "include": ["src"],
   "exclude": ["src/**/*.spec.ts"]
 }
