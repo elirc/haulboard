@@ -36,5 +36,11 @@ export default tseslint.config(
     languageOptions: { sourceType: 'commonjs' },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
+  {
+    // Carried over from the old booking system in its own style.
+    files: ['apps/api/src/modules/billing/legacy/tariff.js'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { eqeqeq: 'off', '@typescript-eslint/no-this-alias': 'off' },
+  },
   prettier,
 );
