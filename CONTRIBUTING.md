@@ -11,7 +11,7 @@ the tests:
 
 ```bash
 pnpm install
-pnpm build:packages      # contracts, database client, carrier kit
+pnpm build:packages      # contracts, database client, mock carriers
 pnpm lint
 pnpm typecheck
 pnpm test                # unit tests, no services needed
@@ -117,8 +117,8 @@ gone, usually on a Friday.
    and stop after a set number of tries.
 5. **Stop calling a carrier that keeps failing.** The shared client in
    `modules/carriers` has a circuit breaker. Use the client and do not go around it.
-6. **Tell different failures apart.** "Try again later" and "this will never work"
-   need different answers.
+6. **Tell different failures apart.** "Try again later", "this will never work" and "we do
+   not know whether it worked" need different answers. A timeout on a write is the third.
 7. **Decide what the user sees meanwhile.** Quotes from two carriers with a note
    about the third are better than an error.
 8. **Log the call, not the secret.** Operation, duration, outcome and correlation id.
@@ -128,7 +128,8 @@ gone, usually on a Friday.
 Carrier webhooks and the public API are open to the internet.
 
 1. **Verify first.** Check the signature over the raw body, with a constant-time
-   comparison, before you parse anything. Refuse signatures that are too old.
+   comparison, before you parse anything. Refuse signatures that are too old. When the
+   signature has no time in it, rule 3 is the only protection against a replay.
 2. **Store, answer, then work.** Save the receipt, answer 2xx, and process it in a job.
    Senders give up after a few seconds and send the same thing again.
 3. **Expect everything twice.** Give each event a key that stays the same when it is sent
@@ -139,8 +140,9 @@ Carrier webhooks and the public API are open to the internet.
    know without failing.
 6. **Keep the original.** With the raw receipt we can process an event again after we
    fix a bug.
-7. **Answer honestly.** 2xx means "we have it". A 4xx tells the sender not to try again,
-   and a 5xx asks for another try.
+7. **Answer honestly.** 2xx means "we have it", also when we have no use for it. A 4xx
+   means that the request itself is wrong, and a 5xx asks for another try. Some senders,
+   our carriers among them, try again after a 4xx as well, so refusing has to be cheap.
 
 ## Jobs and events
 
