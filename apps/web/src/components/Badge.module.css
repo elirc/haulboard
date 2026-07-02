@@ -35,5 +35,7 @@
 }
 
 .muted {
+  border-color: var(--line);
+  background: var(--hover);
   color: var(--ink-soft);
 }

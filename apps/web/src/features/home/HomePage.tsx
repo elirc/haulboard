@@ -15,7 +15,7 @@ export function HomePage({ sections }: { sections: readonly Section[] }) {
       <PageHeader title="Home">Signed in as {user.name}</PageHeader>
       {groups.length === 0 ? (
         <EmptyState title="Nothing here for you yet">
-          Pages show up here and in the navigation as soon as they are ready for your role.
+          Pages show up here as soon as they are ready for your role.
         </EmptyState>
       ) : (
         <div className={styles.groups}>
