@@ -8,6 +8,38 @@ model Carrier {
   quoteOptions   QuoteOption[]
   legs           ShipmentLeg[]
   trackingEvents TrackingEvent[]
+  calls          CarrierCall[]
 
   @@map("carriers")
+}
+
+enum CarrierCallOutcome {
+  ok
+  timeout
+  unavailable
+  rate_limited
+  rejected
+
+  @@map("carrier_call_outcome")
+}
+
+/// One row per request sent to a carrier, retries included. No bodies, addresses or logins.
+model CarrierCall {
+  id            BigInt             @id @default(autoincrement())
+  carrierId     String             @map("carrier_id")
+  /// "get_rates", "create_label" and so on
+  operation     String
+  /// 1 for the first try
+  attempt       Int
+  outcome       CarrierCallOutcome
+  /// Null when there was no answer
+  httpStatus    Int?               @map("http_status")
+  durationMs    Int                @map("duration_ms")
+  correlationId String?            @map("correlation_id")
+  startedAt     DateTime           @map("started_at") @db.Timestamptz(3)
+
+  carrier Carrier @relation(fields: [carrierId], references: [id])
+
+  @@index([carrierId, startedAt(sort: Desc)])
+  @@map("carrier_calls")
 }
