@@ -1,0 +1,6 @@
+.address {
+  display: grid;
+  justify-items: start;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
