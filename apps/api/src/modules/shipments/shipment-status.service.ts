@@ -1,0 +1,317 @@
+import {
+  canCancel,
+  canTransition,
+  isFinalStatus,
+  type ShipmentStatus,
+  type StatusSource,
+} from '@haulboard/contracts';
+import type { Prisma, Shipment } from '@haulboard/db';
+import { Injectable } from '@nestjs/common';
+import { AuditService } from '../../platform/audit/audit.service';
+import { seesAllAccounts, type Caller, type SystemContext } from '../../platform/auth/auth-context';
+import { scopeToTenant } from '../../platform/auth/tenant';
+import { ConflictError, NotFoundError } from '../../platform/http/errors';
+import { OutboxService } from '../../platform/outbox/outbox.service';
+import type { Tx } from '../../platform/prisma/prisma.service';
+import {
+  currentLegIndex,
+  decideLeg,
+  shipmentStatusFromLegs,
+  type LegDecision,
+  type LegReport,
+} from './leg-rules';
+import { placeOf } from './shipment-views';
+
+const withLegs = { legs: { orderBy: { sequence: 'asc' } } } satisfies Prisma.ShipmentInclude;
+type LockedShipment = Prisma.ShipmentGetPayload<{ include: typeof withLegs }>;
+
+/** A decision about the whole shipment, taken by a person or by our own code. */
+export type ShipmentTransition = { shipmentId: string } & (
+  | { to: 'booked' }
+  | { to: 'cancelled'; reason?: string | null }
+  | { to: 'exception'; reason: string }
+);
+
+interface Change {
+  to: ShipmentStatus;
+  occurredAt: Date;
+  source: StatusSource;
+  actorId?: string | null;
+  reason?: string | null;
+  legId?: string | null;
+  cancelledBy?: 'customer' | 'staff' | 'system';
+}
+
+/**
+ * The only code that writes `status` on shipments and legs.
+ *
+ * - `transition()` is for decisions: book, cancel, raise an exception. It throws when
+ *   the decision is not possible.
+ * - `recordLegStatus()` is for reports: carrier events, stops, labels. Late, repeated
+ *   and impossible reports are normal, so it ignores them and says so.
+ *
+ * Both take the caller's transaction and lock the shipment until it ends, so changes to
+ * one shipment happen one after the other. Keep that transaction short, and do not call
+ * a carrier inside it. The history row and the domain events are part of it.
+ */
+@Injectable()
+export class ShipmentStatusService {
+  constructor(
+    private readonly outbox: OutboxService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Starts the history of a shipment that was just inserted. */
+  async start(tx: Tx, caller: Caller, shipment: Shipment): Promise<void> {
+    await tx.shipmentStatusHistory.create({
+      data: {
+        shipmentId: shipment.id,
+        toStatus: shipment.status,
+        source: sourceOf(caller),
+        actorId: personId(caller),
+        occurredAt: shipment.statusOccurredAt,
+      },
+    });
+    await this.outbox.publish(tx, {
+      type: 'shipment.created',
+      aggregate: { type: 'shipment', id: shipment.id },
+      customerId: shipment.customerId,
+      occurredAt: shipment.statusOccurredAt,
+      payload: {
+        reference: shipment.reference,
+        origin: placeOf(shipment.origin),
+        destination: placeOf(shipment.destination),
+      },
+    });
+  }
+
+  /**
+   * Throws NotFoundError when the caller may not see the shipment, and ConflictError
+   * (`invalid_transition`) when it cannot take this status now. Book after the legs exist.
+   */
+  async transition(tx: Tx, caller: Caller, request: ShipmentTransition): Promise<void> {
+    const shipment = await this.lock(tx, caller, request.shipmentId);
+    const { to } = request;
+    const reopens = shipment.status === 'delivered' && to === 'exception';
+    if (!isAllowed(caller, shipment.status, to)) {
+      throw new ConflictError(
+        `A shipment that is ${words(shipment.status)} cannot become ${words(to)}`,
+        'invalid_transition',
+        { from: shipment.status, to },
+      );
+    }
+
+    const now = new Date();
+    const legs = this.legsToMove(shipment, to);
+    await tx.shipmentLeg.updateMany({
+      where: { id: { in: legs.map((leg) => leg.id) } },
+      data: { status: to, statusOccurredAt: now },
+    });
+
+    const reason = request.to === 'booked' ? null : (request.reason ?? null);
+    await this.apply(tx, shipment, {
+      to,
+      occurredAt: now,
+      source: sourceOf(caller),
+      actorId: personId(caller),
+      reason,
+      legId: to === 'exception' ? legs[0]?.id : null,
+      cancelledBy: cancelledBy(caller),
+    });
+    if (reopens) {
+      await this.audit.record(
+        caller,
+        {
+          action: 'shipment.reopened',
+          entity: { type: 'shipment', id: shipment.id },
+          customerId: shipment.customerId,
+          details: { reason },
+        },
+        tx,
+      );
+    }
+  }
+
+  /**
+   * Applies one report to a leg, and lets the shipment follow its legs. The rules for
+   * time and skipped steps are in `leg-rules.ts`. Safe to call twice with one report.
+   */
+  async recordLegStatus(
+    tx: Tx,
+    caller: SystemContext,
+    report: LegReport & { legId: string; reason?: string | null },
+  ): Promise<{ decision: LegDecision; shipmentStatus: ShipmentStatus }> {
+    const found = await tx.shipmentLeg.findUnique({
+      where: { id: report.legId },
+      select: { shipmentId: true },
+    });
+    if (!found) throw new NotFoundError('Shipment leg');
+
+    const shipment = await this.lock(tx, caller, found.shipmentId);
+    const leg = shipment.legs.find(({ id }) => id === report.legId);
+    if (!leg) throw new NotFoundError('Shipment leg');
+    if (shipment.status === 'cancelled') {
+      return { decision: 'ignore', shipmentStatus: shipment.status };
+    }
+
+    const decision = decideLeg(leg, report, new Date());
+    if (decision === 'ignore') return { decision, shipmentStatus: shipment.status };
+
+    await tx.shipmentLeg.update({
+      where: { id: leg.id },
+      data: { status: report.status, statusOccurredAt: report.occurredAt },
+    });
+    const to = shipmentStatusFromLegs(
+      shipment.legs.map(({ id, status }) => (id === leg.id ? report.status : status)),
+    );
+    if (to !== shipment.status) {
+      await this.apply(tx, shipment, {
+        to,
+        occurredAt: report.occurredAt,
+        source: report.source,
+        reason: report.reason,
+        legId: leg.id,
+      });
+    }
+    return { decision, shipmentStatus: to };
+  }
+
+  /**
+   * NO KEY leaves room for rows that point at the shipment, such as tracking events.
+   * With a plain FOR UPDATE, two transactions that each insert one and then come here
+   * would wait for each other.
+   */
+  private async lock(tx: Tx, caller: Caller, id: string): Promise<LockedShipment> {
+    await tx.$queryRaw`SELECT 1 FROM shipments WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+    const shipment = await tx.shipment.findFirst({
+      where: scopeToTenant(caller, { id }),
+      include: withLegs,
+    });
+    if (!shipment) throw new NotFoundError('Shipment');
+    return shipment;
+  }
+
+  /** Keeps the legs in step, so that the next report starts from the right place. */
+  private legsToMove({ reference, legs }: LockedShipment, to: ShipmentTransition['to']) {
+    if (to === 'cancelled') return legs.filter(({ status }) => !isFinalStatus(status));
+    if (to === 'booked') {
+      if (legs.length === 0) throw new Error(`${reference} has no legs to book`);
+      return legs;
+    }
+    const current = legs[currentLegIndex(legs.map(({ status }) => status))];
+    return current ? [current] : [];
+  }
+
+  /** Writes the new status, its history row and its events. The caller holds the lock. */
+  private async apply(tx: Tx, shipment: LockedShipment, change: Change): Promise<void> {
+    const { to, occurredAt, source } = change;
+    await tx.shipment.update({
+      where: { id: shipment.id },
+      data: {
+        status: to,
+        statusOccurredAt: occurredAt,
+        bookedAt: to === 'booked' ? occurredAt : undefined,
+        // Reopening a delivered shipment clears it again.
+        deliveredAt: to === 'delivered' ? occurredAt : null,
+      },
+    });
+    await tx.shipmentStatusHistory.create({
+      data: {
+        shipmentId: shipment.id,
+        fromStatus: shipment.status,
+        toStatus: to,
+        source,
+        reason: change.reason,
+        actorId: change.actorId,
+        occurredAt,
+      },
+    });
+    await this.publish(tx, shipment, change);
+  }
+
+  /** Every change has `status_changed`. Four of them also have an event of their own. */
+  private async publish(tx: Tx, shipment: LockedShipment, change: Change): Promise<void> {
+    const { to, occurredAt, source } = change;
+    const { reference } = shipment;
+    const legIds = shipment.legs.filter(({ status }) => status !== 'cancelled').map(({ id }) => id);
+    const common = {
+      aggregate: { type: 'shipment', id: shipment.id },
+      customerId: shipment.customerId,
+      occurredAt,
+    };
+    await this.outbox.publish(tx, {
+      ...common,
+      type: 'shipment.status_changed',
+      payload: {
+        reference,
+        from: shipment.status,
+        to,
+        occurredAt: occurredAt.toISOString(),
+        source,
+      },
+    });
+
+    if (to === 'booked') {
+      await this.outbox.publish(tx, {
+        ...common,
+        type: 'shipment.booked',
+        payload: { reference, legIds, serviceLevel: shipment.serviceLevel },
+      });
+    } else if (to === 'delivered') {
+      await this.outbox.publish(tx, {
+        ...common,
+        type: 'shipment.delivered',
+        payload: {
+          reference,
+          legIds,
+          deliveredAt: occurredAt.toISOString(),
+          promisedDate: shipment.promisedAt?.toISOString() ?? null,
+        },
+      });
+    } else if (to === 'exception') {
+      await this.outbox.publish(tx, {
+        ...common,
+        type: 'shipment.exception',
+        payload: {
+          reference,
+          reason: change.reason ?? 'No reason given',
+          legId: change.legId ?? null,
+        },
+      });
+    } else if (to === 'cancelled') {
+      await this.outbox.publish(tx, {
+        ...common,
+        type: 'shipment.cancelled',
+        payload: {
+          reference,
+          reason: change.reason ?? null,
+          cancelledBy: change.cancelledBy ?? 'system',
+        },
+      });
+    }
+  }
+}
+
+function isAllowed(caller: Caller, from: ShipmentStatus, to: ShipmentStatus): boolean {
+  if (caller.kind === 'system') return canTransition(from, to);
+  if (to === 'cancelled') return canCancel(from, caller.role);
+  const allowReopen = caller.role === 'dispatcher' || caller.role === 'admin';
+  return canTransition(from, to, { allowReopen });
+}
+
+function sourceOf(caller: Caller): StatusSource {
+  if (caller.kind === 'system') return 'system';
+  return caller.kind === 'api_key' ? 'api' : 'user';
+}
+
+/** `actor_id` holds a user or an API key. The system has a name, not an id. */
+function personId(caller: Caller): string | null {
+  return caller.kind === 'system' ? null : caller.actorId;
+}
+
+function cancelledBy(caller: Caller): Change['cancelledBy'] {
+  if (caller.kind === 'system') return 'system';
+  return seesAllAccounts(caller) ? 'staff' : 'customer';
+}
+
+const words = (status: ShipmentStatus): string => status.replaceAll('_', ' ');

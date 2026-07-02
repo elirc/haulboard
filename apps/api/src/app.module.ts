@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OpsModule } from './modules/ops/ops.module';
+import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { PlatformModule } from './platform/platform.module';
 
@@ -11,8 +13,10 @@ import { PlatformModule } from './platform/platform.module';
   imports: [
     ConfigModule,
     PlatformModule,
+    CustomersModule,
     IdentityModule,
     NotificationsModule,
+    ShipmentsModule,
     WarehousesModule,
     OpsModule,
   ],
