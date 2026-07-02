@@ -1,0 +1,101 @@
+import type {
+  Address,
+  CustomerRef,
+  EventPlace,
+  ShipmentDetail,
+  ShipmentSummary,
+  StatusSource,
+} from '@haulboard/contracts';
+import type { Prisma } from '@haulboard/db';
+
+export const summaryFields = {
+  id: true,
+  reference: true,
+  customerId: true,
+  customerRef: true,
+  status: true,
+  statusOccurredAt: true,
+  serviceLevel: true,
+  origin: true,
+  destination: true,
+  promisedAt: true,
+  estimatedAt: true,
+  deliveredAt: true,
+  createdAt: true,
+} satisfies Prisma.ShipmentSelect;
+
+export const detailFields = {
+  ...summaryFields,
+  bookedAt: true,
+  priceCents: true,
+  currency: true,
+  legs: { orderBy: { sequence: 'asc' } },
+  parcels: { orderBy: { id: 'asc' } },
+  history: { orderBy: { id: 'asc' } },
+} satisfies Prisma.ShipmentSelect;
+
+type SummaryRow = Prisma.ShipmentGetPayload<{ select: typeof summaryFields }>;
+type DetailRow = Prisma.ShipmentGetPayload<{ select: typeof detailFields }>;
+
+/** Addresses were checked with `addressSchema` when they were written. */
+const addressOf = (value: Prisma.JsonValue): Address => value as unknown as Address;
+
+export function placeOf(value: Prisma.JsonValue): EventPlace {
+  const { city, region, postalCode, country } = addressOf(value);
+  return { city, region, postalCode, country };
+}
+
+export function toSummary(row: SummaryRow, customer: CustomerRef): ShipmentSummary {
+  return {
+    id: row.id,
+    reference: row.reference,
+    customer,
+    customerRef: row.customerRef,
+    status: row.status,
+    statusOccurredAt: row.statusOccurredAt.toISOString(),
+    serviceLevel: row.serviceLevel,
+    origin: addressOf(row.origin),
+    destination: addressOf(row.destination),
+    promisedAt: row.promisedAt?.toISOString() ?? null,
+    estimatedAt: row.estimatedAt?.toISOString() ?? null,
+    deliveredAt: row.deliveredAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toDetail(row: DetailRow, customer: CustomerRef): ShipmentDetail {
+  return {
+    ...toSummary(row, customer),
+    bookedAt: row.bookedAt?.toISOString() ?? null,
+    priceCents: row.priceCents,
+    currency: row.currency,
+    legs: row.legs.map((leg) => ({
+      id: leg.id,
+      sequence: leg.sequence,
+      carrierId: leg.carrierId,
+      carrierService: leg.carrierService,
+      trackingNumber: leg.trackingNumber,
+      status: leg.status,
+      statusOccurredAt: leg.statusOccurredAt.toISOString(),
+      origin: addressOf(leg.origin),
+      destination: addressOf(leg.destination),
+    })),
+    parcels: row.parcels.map(({ id, weightGrams, lengthMm, widthMm, heightMm, description }) => ({
+      id,
+      weightGrams,
+      lengthMm,
+      widthMm,
+      heightMm,
+      description,
+    })),
+    history: row.history.map((entry) => ({
+      id: entry.id.toString(),
+      from: entry.fromStatus,
+      to: entry.toStatus,
+      source: entry.source as StatusSource,
+      reason: entry.reason,
+      occurredAt: entry.occurredAt.toISOString(),
+      recordedAt: entry.recordedAt.toISOString(),
+    })),
+  };
+}

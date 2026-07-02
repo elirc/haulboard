@@ -1,0 +1,242 @@
+import type { ShipmentStatus } from '@haulboard/contracts';
+import { randomUUID } from 'node:crypto';
+import type { ReportSource } from '../../src/modules/shipments/leg-rules';
+import {
+  ShipmentStatusService,
+  type ShipmentTransition,
+} from '../../src/modules/shipments/shipment-status.service';
+import { systemContext, type Caller } from '../../src/platform/auth/auth-context';
+import { PrismaService } from '../../src/platform/prisma/prisma.service';
+import { createTestApp, type TestApp } from '../support/app';
+import { bookedShipment } from '../support/shipments';
+
+describe('ShipmentStatusService', () => {
+  let t: TestApp;
+  let prisma: PrismaService;
+  let service: ShipmentStatusService;
+  let customerId: string;
+
+  const system = systemContext('test');
+  const dispatcher: Caller = {
+    kind: 'user',
+    actorId: randomUUID(),
+    role: 'dispatcher',
+    customerId: null,
+  };
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    prisma = t.app.get(PrismaService);
+    service = t.app.get(ShipmentStatusService);
+    customerId = (await t.createCustomer()).id;
+  });
+  afterAll(() => t.close());
+
+  const transition = (caller: Caller, request: ShipmentTransition) =>
+    prisma.transaction((tx) => service.transition(tx, caller, request));
+
+  const report = (
+    legId: string,
+    status: ShipmentStatus,
+    minutes: number,
+    source: ReportSource = 'carrier:pronghorn',
+  ) =>
+    prisma.transaction((tx) =>
+      service.recordLegStatus(tx, system, {
+        legId,
+        status,
+        source,
+        occurredAt: new Date(Date.now() + minutes * 60_000),
+      }),
+    );
+
+  const load = (id: string) =>
+    t.prisma.shipment.findUniqueOrThrow({
+      where: { id },
+      include: { legs: { orderBy: { sequence: 'asc' } }, history: { orderBy: { id: 'asc' } } },
+    });
+
+  const eventTypes = async (id: string) => {
+    const events = await t.prisma.outboxEvent.findMany({
+      where: { aggregateId: id },
+      orderBy: { id: 'asc' },
+    });
+    return events.map((event) => event.type);
+  };
+
+  it('moves the shipment and its leg, with a history row and both events', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    const occurredAt = new Date(Date.now() + 60_000);
+    await prisma.transaction((tx) =>
+      service.recordLegStatus(tx, system, {
+        legId: legIds[0]!,
+        status: 'delivered',
+        source: 'carrier:pronghorn',
+        occurredAt,
+      }),
+    );
+
+    const shipment = await load(id);
+    expect(shipment).toMatchObject({
+      status: 'delivered',
+      statusOccurredAt: occurredAt,
+      deliveredAt: occurredAt,
+    });
+    expect(shipment.bookedAt).not.toBeNull();
+    expect(shipment.legs[0]).toMatchObject({ status: 'delivered', statusOccurredAt: occurredAt });
+    expect(shipment.history.at(-1)).toMatchObject({
+      fromStatus: 'booked',
+      toStatus: 'delivered',
+      source: 'carrier:pronghorn',
+      occurredAt,
+    });
+    expect(await eventTypes(id)).toEqual([
+      'shipment.status_changed',
+      'shipment.booked',
+      'shipment.status_changed',
+      'shipment.delivered',
+    ]);
+  });
+
+  it('writes nothing when the transaction rolls back', async () => {
+    const { id } = await bookedShipment(t, customerId);
+    const before = await eventTypes(id);
+    await expect(
+      prisma.transaction(async (tx) => {
+        await service.transition(tx, system, { shipmentId: id, to: 'cancelled' });
+        throw new Error('something else failed');
+      }),
+    ).rejects.toThrow('something else failed');
+
+    expect((await load(id)).status).toBe('booked');
+    expect(await eventTypes(id)).toEqual(before);
+  });
+
+  it('ignores a repeated report and one that arrives late', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    const leg = legIds[0]!;
+    await report(leg, 'in_transit', 5);
+    const before = await eventTypes(id);
+
+    expect(await report(leg, 'exception', 4)).toEqual({
+      decision: 'ignore',
+      shipmentStatus: 'in_transit',
+    });
+    expect((await report(leg, 'in_transit', 5)).decision).toBe('ignore');
+    expect(await eventTypes(id)).toEqual(before);
+  });
+
+  it('remembers the time of a repeated status, so that an older problem stays old', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    const leg = legIds[0]!;
+    await report(leg, 'in_transit', 2);
+    expect((await report(leg, 'in_transit', 10)).decision).toBe('confirm');
+    expect((await report(leg, 'exception', 6)).decision).toBe('ignore');
+    expect((await load(id)).history).toHaveLength(2);
+  });
+
+  it('does not deliver the shipment when the first of two legs is delivered', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId, ['tidewater', 'own_fleet']);
+    const [first, last] = legIds as [string, string];
+    const statuses: ShipmentStatus[] = [];
+    const step = async (...args: Parameters<typeof report>) =>
+      statuses.push((await report(...args)).shipmentStatus);
+
+    await step(first, 'picked_up', 1, 'carrier:tidewater');
+    await step(first, 'delivered', 2, 'carrier:tidewater');
+    await step(last, 'picked_up', 3, 'driver');
+    await step(last, 'out_for_delivery', 4, 'driver');
+    await step(last, 'delivered', 5, 'driver');
+
+    expect(statuses).toEqual([
+      'picked_up',
+      'in_transit',
+      'in_transit',
+      'out_for_delivery',
+      'delivered',
+    ]);
+    const types = await eventTypes(id);
+    expect(types.filter((type) => type === 'shipment.delivered')).toHaveLength(1);
+  });
+
+  it('lets a pickup clear the exception of a failed label', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    await report(legIds[0]!, 'exception', 0, 'system');
+    expect((await load(id)).status).toBe('exception');
+    await report(legIds[0]!, 'picked_up', 5);
+    expect((await load(id)).status).toBe('picked_up');
+  });
+
+  it('lets a dispatcher reopen a delivered shipment, and audits it', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    await report(legIds[0]!, 'delivered', 0);
+    const reopen = { shipmentId: id, to: 'exception', reason: 'Wrong address' } as const;
+
+    await expect(transition(system, reopen)).rejects.toMatchObject({ code: 'invalid_transition' });
+    await transition(dispatcher, reopen);
+
+    const shipment = await load(id);
+    expect(shipment).toMatchObject({ status: 'exception', deliveredAt: null });
+    expect(shipment.legs[0]!.status).toBe('exception');
+    const audit = await t.prisma.auditLog.findFirstOrThrow({ where: { entityId: id } });
+    expect(audit).toMatchObject({ action: 'shipment.reopened', actorId: dispatcher.actorId });
+  });
+
+  it('cancels the open legs too, and then ignores the carrier', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId, ['pronghorn', 'kestrel']);
+    await transition(dispatcher, { shipmentId: id, to: 'cancelled', reason: 'Not needed' });
+    expect((await load(id)).legs.map((leg) => leg.status)).toEqual(['cancelled', 'cancelled']);
+    expect(await report(legIds[0]!, 'picked_up', 5)).toEqual({
+      decision: 'ignore',
+      shipmentStatus: 'cancelled',
+    });
+  });
+
+  it('lets one of two simultaneous changes win', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    const [pickup, cancel] = await Promise.allSettled([
+      report(legIds[0]!, 'picked_up', 1),
+      transition(dispatcher, { shipmentId: id, to: 'cancelled' }),
+    ]);
+
+    // Whoever locks first decides. The other sees the new status, not the old one.
+    const shipment = await load(id);
+    expect(pickup.status).toBe('fulfilled');
+    expect(shipment.status).toBe(cancel.status === 'fulfilled' ? 'cancelled' : 'picked_up');
+    expect(shipment.history).toHaveLength(2);
+  });
+
+  it('does not deadlock when two transactions first store a tracking event', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    let arrived = 0;
+    let open: () => void;
+    const bothInserted = new Promise<void>((resolve) => (open = resolve));
+
+    const receive = (status: 'picked_up' | 'in_transit', minutes: number) =>
+      prisma.transaction(async (tx) => {
+        const occurredAt = new Date(Date.now() + minutes * 60_000);
+        await tx.trackingEvent.create({
+          data: {
+            shipmentId: id,
+            legId: legIds[0],
+            carrierId: 'pronghorn',
+            eventKey: randomUUID(),
+            code: status,
+            status,
+            occurredAt,
+          },
+        });
+        if (++arrived === 2) open();
+        await bothInserted;
+        await service.recordLegStatus(tx, system, {
+          legId: legIds[0]!,
+          status,
+          source: 'carrier:pronghorn',
+          occurredAt,
+        });
+      });
+
+    await Promise.all([receive('picked_up', 1), receive('in_transit', 2)]);
+    expect((await load(id)).status).toBe('in_transit');
+  });
+});
