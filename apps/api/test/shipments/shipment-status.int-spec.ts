@@ -35,6 +35,8 @@ describe('ShipmentStatusService', () => {
   const transition = (caller: Caller, request: ShipmentTransition) =>
     prisma.transaction((tx) => service.transition(tx, caller, request));
 
+  /** Minutes count from here, so the same number is the same moment. */
+  const start = Date.now();
   const report = (
     legId: string,
     status: ShipmentStatus,
@@ -46,7 +48,7 @@ describe('ShipmentStatusService', () => {
         legId,
         status,
         source,
-        occurredAt: new Date(Date.now() + minutes * 60_000),
+        occurredAt: new Date(start + minutes * 60_000),
       }),
     );
 
