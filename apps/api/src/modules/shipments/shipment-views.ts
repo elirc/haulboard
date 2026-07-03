@@ -29,7 +29,11 @@ export const detailFields = {
   bookedAt: true,
   priceCents: true,
   currency: true,
-  legs: { orderBy: { sequence: 'asc' } },
+  // Only the name. Anything more about a carrier comes from its own module.
+  legs: {
+    orderBy: { sequence: 'asc' },
+    include: { carrier: { select: { id: true, name: true } } },
+  },
   parcels: { orderBy: { id: 'asc' } },
   history: { orderBy: { id: 'asc' } },
 } satisfies Prisma.ShipmentSelect;
@@ -72,7 +76,7 @@ export function toDetail(row: DetailRow, customer: CustomerRef): ShipmentDetail 
     legs: row.legs.map((leg) => ({
       id: leg.id,
       sequence: leg.sequence,
-      carrierId: leg.carrierId,
+      carrier: leg.carrier,
       carrierService: leg.carrierService,
       trackingNumber: leg.trackingNumber,
       status: leg.status,

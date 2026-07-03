@@ -98,7 +98,7 @@ export interface ShipmentDetail extends ShipmentSummary {
 export interface ShipmentLegView {
   id: string;
   sequence: number;
-  carrierId: string;
+  carrier: { id: string; name: string };
   carrierService: string | null;
   trackingNumber: string | null;
   status: ShipmentStatus;
