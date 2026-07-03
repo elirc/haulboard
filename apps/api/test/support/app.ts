@@ -32,6 +32,7 @@ export interface TestApp {
 
 export interface TestClient {
   userId: string;
+  email: string;
   get(url: string): request.Test;
   post(url: string, body?: object): request.Test;
   put(url: string, body?: object): request.Test;
@@ -93,6 +94,7 @@ export async function createTestApp(): Promise<TestApp> {
       await agent.post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
       return {
         userId: user.id,
+        email,
         get: (url) => agent.get(url),
         post: (url, body) => agent.post(url).send(body),
         put: (url, body) => agent.put(url).send(body),
