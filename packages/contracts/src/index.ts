@@ -6,4 +6,5 @@ export * from './events';
 export * from './notifications';
 export * from './shipment-status';
 export * from './shipments';
+export * from './users';
 export * from './warehouses';

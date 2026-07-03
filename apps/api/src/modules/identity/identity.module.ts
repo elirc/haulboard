@@ -6,16 +6,19 @@ import { PasswordsService } from './passwords.service';
 import { SessionGuard } from './session.guard';
 import { SessionsService } from './sessions.service';
 import { UserDirectoryService } from './user-directory.service';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, UsersController],
   providers: [
     SessionsService,
     PasswordGuard,
     PasswordsService,
     UserDirectoryService,
+    UsersService,
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
-  exports: [SessionsService, UserDirectoryService],
+  exports: [SessionsService, UserDirectoryService, UsersService],
 })
 export class IdentityModule {}
