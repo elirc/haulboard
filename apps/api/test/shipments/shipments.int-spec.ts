@@ -93,6 +93,19 @@ describe('shipments', () => {
       await customer.get('/api/shipments/not-an-id').expect(404);
     });
 
+    it('names the carrier of each leg, in travel order', async () => {
+      const { id, legIds } = await bookedShipment(t, fernwood.id, ['tidewater', 'own_fleet']);
+      const { body } = await customer.get(`/api/shipments/${id}`).expect(200);
+      const shipment: ShipmentDetail = body;
+      expect(shipment.legs.map((leg) => leg.id)).toEqual(legIds);
+      expect(shipment.legs[0]).toMatchObject({
+        sequence: 1,
+        status: 'booked',
+        carrier: { id: 'tidewater', name: expect.any(String) },
+      });
+      expect(shipment.bookedAt).not.toBeNull();
+    });
+
     it('shows customers only their own shipments, whatever they filter by', async () => {
       const mine = await create(customer);
       const theirs = await create(other);
