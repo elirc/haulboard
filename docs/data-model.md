@@ -57,6 +57,8 @@ erDiagram
   customers ||--o{ skus : owns
   skus ||--o{ stock_levels : "held as"
   bins ||--o{ stock_levels : holds
+  skus ||--o{ stock_movements : "changed by"
+  bins ||--o{ stock_movements : "changed by"
   inbound_receipts ||--|{ inbound_receipt_lines : lists
   orders ||--|{ order_lines : lists
   orders ||--o{ pick_tasks : "picked by"
@@ -69,6 +71,35 @@ erDiagram
 Available stock is `on_hand - reserved`. Both are changed only through
 `StockService`, which also writes a `stock_movements` row, so the sum of the
 movements always equals `on_hand`.
+
+| `StockService` | `on_hand` | `reserved` | Refused when |
+| --- | --- | --- | --- |
+| `receive` | + | | |
+| `move` | - in one bin, + in the other | | not enough available, or the bins are in different warehouses |
+| `reserve` | | + | not enough available |
+| `release` | | - | not enough reserved |
+| `ship` | - | - | not enough reserved |
+| `adjust` | + or - | | `on_hand` is not what the person saw, or would drop below `reserved` |
+
+A movement stores the change to both numbers (`on_hand_change` and
+`reserved_change`), so `reserved` can be checked in the same way. Movements are
+append-only, and a trigger refuses updates and deletes. A mistake is corrected with
+another movement.
+
+Rules for code that changes stock:
+
+- **Lock first, then decide.** `StockService` takes row locks
+  (`FOR NO KEY UPDATE`) in the order SKU, bin, and only then looks at the numbers.
+  A number that you read before that, for a screen or to choose a bin, may be old.
+- **One call per transaction**, with all its lines. The fixed lock order prevents
+  deadlocks inside a call, not between two calls.
+- **Your own row first.** Lock the order or receipt and check its status, then call
+  `StockService`. It does not notice when the same work is sent twice.
+- Check constraints keep `on_hand` at zero or more and `reserved` between zero and
+  `on_hand`. They are there for the day that somebody forgets the rules above.
+
+`stock_levels` and `stock_movements` carry `customer_id`. Their foreign key covers
+`(sku_id, customer_id)`, so the account always is the one that owns the SKU.
 
 ## Fleet tables
 
