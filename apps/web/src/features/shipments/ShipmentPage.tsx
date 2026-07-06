@@ -1,0 +1,155 @@
+import {
+  canCancel,
+  type ParcelView,
+  type ShipmentDetail,
+  type ShipmentLegView,
+} from '@haulboard/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useLocation, useParams } from 'react-router';
+import { api } from '../../api/client';
+import {
+  AddressLines,
+  Button,
+  Card,
+  DateTime,
+  EmptyState,
+  ErrorState,
+  Facts,
+  Loading,
+  PageHeader,
+  StatusBadge,
+  Table,
+  type Column,
+} from '../../components';
+import { formatDimensions, formatMoney, formatServiceLevel, formatWeight } from '../../format';
+import { useCurrentUser } from '../../session/session';
+import { CancelDialog } from './CancelDialog';
+import { ShipmentHistory } from './ShipmentHistory';
+import type { FromShipmentList } from './ShipmentsPage';
+import styles from './ShipmentPage.module.css';
+
+export function ShipmentPage() {
+  const id = useParams().id!;
+  const { role } = useCurrentUser();
+  const [cancelling, setCancelling] = useState(false);
+  const from = useLocation().state as FromShipmentList | null;
+  const back = { to: `/shipments${from?.search ?? ''}`, label: 'Shipments' };
+
+  const query = useQuery({
+    queryKey: ['/api/shipments', id],
+    queryFn: ({ signal }) => api.get<ShipmentDetail>(`/api/shipments/${id}`, { signal }),
+  });
+  if (!query.data) {
+    return (
+      <>
+        <PageHeader title="Shipment" back={back} />
+        {query.isPending ? (
+          <Loading />
+        ) : (
+          <ErrorState error={query.error} onRetry={() => query.refetch()} />
+        )}
+      </>
+    );
+  }
+
+  const shipment = query.data;
+  return (
+    <>
+      <PageHeader
+        title={shipment.reference}
+        back={back}
+        actions={
+          canCancel(shipment.status, role) && (
+            <Button variant="danger" onClick={() => setCancelling(true)}>
+              Cancel shipment
+            </Button>
+          )
+        }
+      >
+        <StatusBadge status={shipment.status} /> since{' '}
+        <DateTime value={shipment.statusOccurredAt} />
+      </PageHeader>
+
+      <div className={styles.columns}>
+        <div className={styles.main}>
+          <Card title="Route">
+            <div className={styles.route}>
+              <div>
+                <h3 className={styles.place}>From</h3>
+                <AddressLines address={shipment.origin} />
+              </div>
+              <div>
+                <h3 className={styles.place}>To</h3>
+                <AddressLines address={shipment.destination} />
+              </div>
+            </div>
+          </Card>
+          <Card title="Details">
+            <Facts items={detailsOf(shipment)} />
+          </Card>
+          <h2 className={styles.heading}>Legs</h2>
+          <Table
+            caption="Legs"
+            columns={legColumns}
+            rows={shipment.legs}
+            rowKey={(leg) => leg.id}
+            empty={
+              <EmptyState title="No legs">
+                A shipment gets its legs and carriers when it is booked.
+              </EmptyState>
+            }
+          />
+          <h2 className={styles.heading}>Parcels</h2>
+          <Table
+            caption="Parcels"
+            columns={parcelColumns}
+            rows={shipment.parcels}
+            rowKey={(parcel) => parcel.id}
+            empty={<EmptyState title="No parcels" />}
+          />
+        </div>
+        <Card title="History">
+          <ShipmentHistory entries={shipment.history} />
+        </Card>
+      </div>
+
+      {cancelling && <CancelDialog shipment={shipment} onClose={() => setCancelling(false)} />}
+    </>
+  );
+}
+
+function detailsOf(shipment: ShipmentDetail) {
+  return {
+    Customer: shipment.customer.name,
+    'Customer reference': shipment.customerRef,
+    Service: formatServiceLevel(shipment.serviceLevel),
+    Price:
+      shipment.priceCents === null ? null : formatMoney(shipment.priceCents, shipment.currency),
+    Created: <DateTime value={shipment.createdAt} />,
+    Booked: <DateTime value={shipment.bookedAt} />,
+    Promised: <DateTime value={shipment.promisedAt} dateOnly />,
+    ...(shipment.deliveredAt
+      ? { Delivered: <DateTime value={shipment.deliveredAt} /> }
+      : { Estimated: <DateTime value={shipment.estimatedAt} dateOnly /> }),
+  };
+}
+
+const legColumns: Column<ShipmentLegView>[] = [
+  { header: 'Leg', cell: (leg) => leg.sequence },
+  { header: 'Carrier', cell: (leg) => leg.carrier.name },
+  { header: 'Status', cell: (leg) => <StatusBadge status={leg.status} /> },
+  { header: 'Tracking number', cell: (leg) => leg.trackingNumber ?? '–' },
+  { header: 'From', cell: (leg) => leg.origin.city, wideOnly: true },
+  { header: 'To', cell: (leg) => leg.destination.city, wideOnly: true },
+];
+
+const parcelColumns: Column<ParcelView>[] = [
+  { header: 'Contents', cell: (parcel) => parcel.description || 'No description' },
+  { header: 'Weight', cell: (parcel) => formatWeight(parcel.weightGrams), align: 'end' },
+  {
+    header: 'Size',
+    cell: ({ lengthMm, widthMm, heightMm }) => formatDimensions(lengthMm, widthMm, heightMm),
+    align: 'end',
+  },
+];

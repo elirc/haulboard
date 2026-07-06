@@ -1,0 +1,250 @@
+import type { ShipmentDetail } from '@haulboard/contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { failure, fakeApi, fakeAuth, person } from '../../../test/fake-api';
+import { renderApp } from '../../../test/render-app';
+import { shipmentSections as sections } from './sections';
+
+const place = (name: string, city: string) => ({
+  name,
+  line1: '1 Test Street',
+  city,
+  region: 'OR',
+  postalCode: '97201',
+  country: 'US',
+});
+
+const shipment = (changes: Partial<ShipmentDetail> = {}): ShipmentDetail => ({
+  id: 'shipment-1',
+  reference: 'HB-2026-000001',
+  customer: { id: 'customer-1', code: 'TEST', name: 'Test Kitchenware' },
+  customerRef: 'PO-77',
+  status: 'booked',
+  statusOccurredAt: '2026-07-02T10:00:00.000Z',
+  serviceLevel: 'express',
+  origin: place('Test Warehouse', 'Portland'),
+  destination: place('Test Shop', 'Salem'),
+  promisedAt: null,
+  estimatedAt: null,
+  deliveredAt: null,
+  createdAt: '2026-07-02T09:00:00.000Z',
+  bookedAt: '2026-07-02T10:00:00.000Z',
+  priceCents: 4_250,
+  currency: 'USD',
+  legs: [],
+  parcels: [
+    {
+      id: 'parcel-1',
+      weightGrams: 12_400,
+      lengthMm: 600,
+      widthMm: 400,
+      heightMm: 300,
+      description: 'Pans',
+    },
+  ],
+  history: [
+    {
+      id: '1',
+      from: null,
+      to: 'created',
+      source: 'user',
+      reason: null,
+      occurredAt: '2026-07-02T09:00:00.000Z',
+      recordedAt: '2026-07-02T09:00:00.000Z',
+    },
+    {
+      id: '2',
+      from: 'created',
+      to: 'booked',
+      source: 'user',
+      reason: null,
+      occurredAt: '2026-07-02T10:00:00.000Z',
+      recordedAt: '2026-07-02T10:00:00.000Z',
+    },
+  ],
+  ...changes,
+});
+
+const page = (items: unknown[]) => ({ body: { items, nextCursor: null } });
+
+describe('the list of shipments', () => {
+  it('reads the filters from the address and sends whole days', async () => {
+    const queries: string[] = [];
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments': ({ query }) => {
+        queries.push(query.toString());
+        return page([shipment()]);
+      },
+    });
+    renderApp({
+      path: '/shipments?q=HB-2026&status=booked&from=2026-07-01&to=2026-07-02',
+      sections,
+    });
+
+    expect(await screen.findByRole('link', { name: 'HB-2026-000001' })).toBeInTheDocument();
+    expect(Object.fromEntries(new URLSearchParams(queries[0]))).toEqual({
+      q: 'HB-2026',
+      status: 'booked',
+      createdFrom: new Date(2026, 6, 1).toISOString(),
+      createdTo: new Date(2026, 6, 3).toISOString(),
+    });
+    expect(screen.getByLabelText('Reference')).toHaveValue('HB-2026');
+    expect(screen.getByLabelText('Status')).toHaveValue('booked');
+  });
+
+  it('applies a status at once, a text with Enter, and clears both', async () => {
+    fakeApi({
+      ...fakeAuth(person('dispatcher')).routes,
+      'GET /api/shipments': ({ query }) =>
+        page(query.get('q') === 'PO-77' && query.get('status') === 'booked' ? [] : [shipment()]),
+    });
+    const { user } = renderApp({ path: '/shipments', sections });
+    await screen.findByRole('link', { name: 'HB-2026-000001' });
+
+    await user.selectOptions(screen.getByLabelText('Status'), 'Booked');
+    await user.type(screen.getByLabelText('Reference'), 'PO-77{Enter}');
+    expect(await screen.findByText('No shipments match these filters')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByRole('link', { name: 'HB-2026-000001' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Reference')).toHaveValue('');
+    expect(screen.getByLabelText('Status')).toHaveValue('');
+  });
+
+  it('names the customer for staff only', async () => {
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments': () => page([shipment()]),
+    });
+    renderApp({ path: '/shipments', sections });
+    await screen.findByRole('link', { name: 'HB-2026-000001' });
+    expect(screen.queryByText('Test Kitchenware')).not.toBeInTheDocument();
+  });
+
+  it('comes back from a shipment with the same filters', async () => {
+    fakeApi({
+      ...fakeAuth(person('dispatcher')).routes,
+      'GET /api/shipments': () => page([shipment()]),
+      'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
+    });
+    const { user } = renderApp({ path: '/shipments?status=booked', sections });
+    await user.click(await screen.findByRole('link', { name: 'HB-2026-000001' }));
+    await screen.findByRole('heading', { name: 'HB-2026-000001', level: 1 });
+
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Shipments' }));
+    expect(await screen.findByLabelText('Status')).toHaveValue('booked');
+  });
+});
+
+describe('one shipment', () => {
+  const open = (role: Parameters<typeof person>[0], value: ShipmentDetail) => {
+    fakeApi({
+      ...fakeAuth(person(role)).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: value }),
+    });
+    return renderApp({ path: '/shipments/shipment-1', sections });
+  };
+
+  it('shows the route, the parcels and the history, newest first', async () => {
+    open('billing', shipment());
+    expect(await screen.findByText('Test Warehouse')).toBeInTheDocument();
+    expect(screen.getByText('Test Shop')).toBeInTheDocument();
+    expect(screen.getByText('$42.50')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Pans 12.4 kg 60 × 40 × 30 cm/ })).toBeInTheDocument();
+
+    const history = screen.getByRole('region', { name: 'History' });
+    const entries = within(history).getAllByRole('listitem');
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      expect.stringMatching(/^Booked/),
+      expect.stringMatching(/^Created/),
+    ]);
+  });
+
+  it('says when a report came in late', async () => {
+    const [created] = shipment().history;
+    const late = {
+      ...created!,
+      source: 'carrier:test' as const,
+      recordedAt: '2026-07-02T15:00:00Z',
+    };
+    open('dispatcher', shipment({ history: [late] }));
+    expect(await screen.findByText(/^By the carrier, reported/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['customer', 'booked', true],
+    ['customer', 'exception', false],
+    ['dispatcher', 'exception', true],
+    ['dispatcher', 'delivered', false],
+    ['billing', 'booked', false],
+  ] as const)('offers a %s to cancel a shipment that is %s: %s', async (role, status, offered) => {
+    open(role, shipment({ status }));
+    await screen.findByRole('heading', { name: 'HB-2026-000001', level: 1 });
+    expect(screen.queryAllByRole('button', { name: 'Cancel shipment' })).toHaveLength(
+      offered ? 1 : 0,
+    );
+  });
+
+  it('explains an unknown shipment', async () => {
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => failure(404, 'not_found', 'Shipment not found'),
+    });
+    renderApp({ path: '/shipments/shipment-1', sections });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shipment not found');
+  });
+});
+
+describe('cancelling', () => {
+  const confirm = async (user: ReturnType<typeof renderApp>['user'], reason: string) => {
+    await user.click(await screen.findByRole('button', { name: 'Cancel shipment' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cancel HB-2026-000001?' });
+    if (reason) await user.type(within(dialog).getByLabelText('Reason (optional)'), reason);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel shipment' }));
+  };
+
+  it('sends the reason and shows the new status', async () => {
+    let current = shipment();
+    let sent: unknown;
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: current }),
+      'POST /api/shipments/shipment-1/cancel': ({ body }) => {
+        sent = body;
+        current = shipment({ status: 'cancelled' });
+        return { body: current };
+      },
+    });
+    const { user } = renderApp({ path: '/shipments/shipment-1', sections });
+    await confirm(user, 'Ordered twice');
+
+    expect(await screen.findByText('HB-2026-000001 is cancelled')).toBeInTheDocument();
+    expect(sent).toEqual({ reason: 'Ordered twice' });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Cancel shipment' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('explains when the shipment was picked up in the meantime', async () => {
+    let current = shipment();
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: current }),
+      'POST /api/shipments/shipment-1/cancel': () => {
+        current = shipment({ status: 'picked_up' });
+        return failure(
+          409,
+          'invalid_transition',
+          'A shipment that is picked up cannot be cancelled',
+        );
+      },
+    });
+    const { user } = renderApp({ path: '/shipments/shipment-1', sections });
+    await confirm(user, '');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot be cancelled');
+    // The page behind the question is up to date again.
+    expect(await screen.findByText('Picked up')).toBeInTheDocument();
+  });
+});
