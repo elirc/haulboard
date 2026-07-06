@@ -1,0 +1,24 @@
+.history {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.entry + .entry {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.source {
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
