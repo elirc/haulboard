@@ -5,7 +5,7 @@ for its tables.
 
 | Domain | Module | Owns | Depends on |
 | --- | --- | --- | --- |
-| Identity | `identity` | users, sessions, roles | none |
+| Identity | `identity` | users, sessions, roles, set-password links | none |
 | Customers | `customers` | customers, addresses | identity |
 | Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers, prices from billing |
 | Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
@@ -16,13 +16,14 @@ for its tables.
 | Billing | `billing` | rate cards, charges, invoices, payments | customers, shipments |
 | Notifications | `notifications` | notifications, preferences, outbound messages | identity |
 | Reporting | `reporting` | daily rollups | reads all |
-| Audit | `audit` | audit log | none |
+| Audit | `audit` | audit log | identity |
 | Public API | `public-api` | API keys, idempotency keys | shipments, tracking |
 
 ```mermaid
 flowchart TD
   Identity --> Customers
   Identity --> Notifications
+  Identity --> Audit
   Customers --> Shipments
   Carriers --> Shipments
   Pricing[Billing: prices] --> Shipments

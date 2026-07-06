@@ -1,4 +1,4 @@
-import { afterCursor, decodeCursor, encodeCursor, toPage } from './pagination';
+import { afterBigintCursor, afterCursor, decodeCursor, encodeCursor, toPage } from './pagination';
 
 const row = (id: string, minute: number) => ({
   id,
@@ -34,7 +34,15 @@ describe('pagination', () => {
     });
   });
 
+  it('compares bigint keys as numbers', () => {
+    const cursor = encodeCursor(row('42', 2));
+    expect(afterBigintCursor(cursor)).toMatchObject({
+      AND: [{ OR: [{}, { createdAt: row('42', 2).createdAt, id: { lt: 42n } }] }],
+    });
+  });
+
   it('rejects a cursor it did not make', () => {
     expect(() => decodeCursor('nonsense')).toThrow('Unknown cursor');
+    expect(() => afterBigintCursor(encodeCursor(row('b', 2)))).toThrow('Unknown cursor');
   });
 });

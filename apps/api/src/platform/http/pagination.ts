@@ -26,8 +26,21 @@ export function decodeCursor(cursor: string): Cursor {
  * spread next to a filter that has an `OR` of its own.
  */
 export function afterCursor(cursor: string | undefined) {
+  return olderThan(cursor, (id) => id);
+}
+
+/** The same for tables with a bigint key. */
+export function afterBigintCursor(cursor: string | undefined) {
+  return olderThan(cursor, (id) => {
+    if (!/^\d{1,18}$/.test(id)) throw new InvalidInputError('Unknown cursor');
+    return BigInt(id);
+  });
+}
+
+function olderThan<Id>(cursor: string | undefined, parseId: (id: string) => Id) {
   if (!cursor) return {};
-  const { createdAt, id } = decodeCursor(cursor);
+  const { createdAt, id: rawId } = decodeCursor(cursor);
+  const id = parseId(rawId);
   return { AND: [{ OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }] }] };
 }
 
