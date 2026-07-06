@@ -6,7 +6,9 @@ import { PrismaService, type Tx } from '../prisma/prisma.service';
 export interface AuditEntry {
   action: string;
   entity: { type: string; id: string };
+  /** Customers can read the entries of their own account in `GET /api/audit`. */
   customerId?: string | null;
+  /** Hidden from customers unless one of their own users did it. Never put secrets here. */
   details?: Record<string, unknown>;
 }
 
