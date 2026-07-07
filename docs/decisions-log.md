@@ -13,3 +13,4 @@ belongs in an [ADR](adr/README.md) instead.
 | 6 | 29 Jun | A pickup scan clears an `exception` | A label can fail and be bought again, or a first pickup can be missed. When the carrier then has the goods, there is nothing left to solve |
 | 7 | 30 Jun | A shipment has no legs until it is booked | A leg needs a carrier, and before the booking nobody has chosen one |
 | 8 | 30 Jun | Lists search with a trigram index (`pg_trgm`) | People paste any part of a reference. `LIKE '%text%'` without it reads all 500,000 shipments |
+| 9 | 6 Jul | Users of a suspended customer can still sign in. They cannot create shipments | A suspension is usually about unpaid invoices. They need to see those, and to follow what is already moving |
