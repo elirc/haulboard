@@ -166,6 +166,14 @@ describe('passwords', () => {
       await signIn(email, TEST_PASSWORD, '203.0.113.8').expect(200);
     });
 
+    it('does not believe an address that the caller wrote in the header', async () => {
+      const { email } = await t.as('dispatcher');
+      // Our proxy adds the last entry. This caller is in a private network, like a proxy.
+      const guess = (made: number) => signIn(email, 'guess', `198.51.100.${made}, 10.0.0.5`);
+      for (let i = 0; i < 10; i++) await guess(i).expect(401);
+      await guess(10).expect(429);
+    });
+
     it('treats unknown emails the same, so that the limit does not tell who exists', async () => {
       const guess = () => signIn('nobody@test.example', 'guess', '203.0.113.9');
       for (let i = 0; i < 10; i++) await guess().expect(401);
