@@ -71,7 +71,9 @@ from the web app.
 - Until a leg has its first event, any event counts. The time of a booking comes from
   our clock, and Tidewater rounds its times down to the minute.
 - `delivered` from a carrier or a driver also clears an `exception`, even when its time
-  is older. The goods have arrived, whatever we thought was wrong.
+  is older. The goods have arrived, whatever we thought was wrong. The one exception is a
+  reopened shipment: a delivery from before the reopening is the one that the dispatcher
+  already knew about, so it is ignored. A later one is a new attempt and counts.
 - An event more than 15 minutes in the future is recorded and does not change the
   status.
 - `delivered` and `cancelled` are final. Only a dispatcher can reopen a delivered
@@ -85,7 +87,9 @@ its legs:
 - `picked_up` when the first leg is picked up;
 - `in_transit` while any leg other than the last is moving, and between legs;
 - `out_for_delivery` and `delivered` only from the last leg;
-- `exception` when a leg has one, until a later leg has the goods.
+- `exception` when a leg has one, until a later leg has the goods. When staff raise one
+  between two legs, it goes to the leg that should go next. The finished leg stays
+  `delivered`.
 
 A new pickup clears an exception as well, for example after a failed label or a missed
 first attempt. Cancelling a shipment cancels every leg that is not delivered yet.
