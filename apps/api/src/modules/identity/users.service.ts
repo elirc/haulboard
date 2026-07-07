@@ -11,7 +11,12 @@ import { Prisma, type User } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthContext } from '../../platform/auth/auth-context';
-import { ConflictError, InvalidInputError, NotFoundError } from '../../platform/http/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  InvalidInputError,
+  NotFoundError,
+} from '../../platform/http/errors';
 import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { PasswordsService } from './passwords.service';
@@ -70,8 +75,9 @@ export class UsersService {
   async invite(auth: AuthContext, input: InviteUserInput): Promise<SetPasswordInvitation> {
     try {
       return await this.prisma.transaction(async (tx) => {
+        await this.lockAdmins(tx, auth);
         const user = await tx.user.create({ data: input });
-        const link = await this.passwords.createLink(tx, user.id);
+        const link = await this.passwords.createLink(tx, user.id, auth.actorId);
         await this.record(tx, auth, 'user.invited', user, { email: user.email, role: user.role });
         return { user: toSummary(user), ...link };
       });
@@ -90,27 +96,29 @@ export class UsersService {
 
   async changeRole(auth: AuthContext, id: string, { role }: ChangeRoleInput): Promise<UserSummary> {
     return this.prisma.transaction(async (tx) => {
-      const { user, isLastAdmin } = await this.lock(tx, id);
+      const { user, isLastAdmin } = await this.lock(tx, auth, id);
       if (user.role === 'customer') {
         throw new ConflictError('A customer login cannot become a staff login', 'customer_login');
       }
       if (user.role === role) return toSummary(user);
       if (isLastAdmin) throw lastAdmin();
       const updated = await tx.user.update({ where: { id }, data: { role } });
+      await this.passwords.endLinksFrom(tx, id);
       await this.sessions.endAllForUser(id, tx);
       await this.record(tx, auth, 'user.role_changed', updated, { from: user.role, to: role });
       return toSummary(updated);
     });
   }
 
-  /** Signs the user out everywhere and stops them from signing in. */
+  /** Signs the user out everywhere and leaves them no way back in. */
   async disable(auth: AuthContext, id: string): Promise<UserSummary> {
     return this.prisma.transaction(async (tx) => {
-      const { user, isLastAdmin } = await this.lock(tx, id);
+      const { user, isLastAdmin } = await this.lock(tx, auth, id);
       if (user.disabledAt) return toSummary(user);
       if (isLastAdmin) throw lastAdmin();
       const updated = await tx.user.update({ where: { id }, data: { disabledAt: new Date() } });
       await tx.passwordToken.deleteMany({ where: { userId: id } });
+      await this.passwords.endLinksFrom(tx, id);
       await this.sessions.endAllForUser(id, tx);
       await this.record(tx, auth, 'user.disabled', updated);
       return toSummary(updated);
@@ -120,7 +128,7 @@ export class UsersService {
   /** The old password works again. Someone who never had one needs a new link. */
   async enable(auth: AuthContext, id: string): Promise<UserSummary> {
     return this.prisma.transaction(async (tx) => {
-      const { user } = await this.lock(tx, id);
+      const { user } = await this.lock(tx, auth, id);
       if (!user.disabledAt) return toSummary(user);
       const updated = await tx.user.update({ where: { id }, data: { disabledAt: null } });
       await this.record(tx, auth, 'user.enabled', updated);
@@ -134,34 +142,50 @@ export class UsersService {
    */
   async resetPassword(auth: AuthContext, id: string): Promise<SetPasswordInvitation> {
     return this.prisma.transaction(async (tx) => {
-      const { user, isLastAdmin } = await this.lock(tx, id);
+      const { user, isLastAdmin } = await this.lock(tx, auth, id);
       if (user.disabledAt) throw new ConflictError('Enable this user first', 'user_disabled');
       if (isLastAdmin) throw lastAdmin();
       const updated = await tx.user.update({ where: { id }, data: { passwordHash: null } });
-      const link = await this.passwords.createLink(tx, id);
+      await this.passwords.endLinksFrom(tx, id);
+      const link = await this.passwords.createLink(tx, id, auth.actorId);
       await this.sessions.endAllForUser(id, tx);
       await this.record(tx, auth, 'user.password_reset', updated);
       return { user: toSummary(updated), ...link };
     });
   }
 
+  private async lock(
+    tx: Tx,
+    auth: AuthContext,
+    id: string,
+  ): Promise<{ user: User; isLastAdmin: boolean }> {
+    const admins = await this.lockAdmins(tx, auth, id);
+    const user = await tx.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundError('User');
+    return { user, isLastAdmin: admins.length === 1 && admins[0] === id };
+  }
+
   /**
-   * Locks the user together with every admin who can sign in. Two admins who remove
-   * each other at the same moment then take turns, and the second one is refused.
+   * Locks every admin who can sign in, and the user who is about to change. Admins
+   * then take turns. If the caller lost their rights while they waited, they are
+   * refused: an invitation that was already running must not outlive its admin.
    * The fixed order prevents deadlocks.
    */
-  private async lock(tx: Tx, id: string): Promise<{ user: User; isLastAdmin: boolean }> {
+  private async lockAdmins(
+    tx: Tx,
+    auth: AuthContext,
+    userId: string | null = null,
+  ): Promise<string[]> {
     const locked = await tx.$queryRaw<{ id: string; canAdmin: boolean }[]>`
       SELECT id, (role = 'admin' AND disabled_at IS NULL AND password_hash IS NOT NULL) AS "canAdmin"
       FROM users
-      WHERE id = ${id}::uuid
+      WHERE id = ${userId}::uuid
          OR (role = 'admin' AND disabled_at IS NULL AND password_hash IS NOT NULL)
       ORDER BY id
       FOR NO KEY UPDATE`;
-    const user = await tx.user.findUnique({ where: { id } });
-    if (!user) throw new NotFoundError('User');
-    const admins = locked.filter((row) => row.canAdmin);
-    return { user, isLastAdmin: admins.length === 1 && admins[0]?.id === id };
+    const admins = locked.filter((row) => row.canAdmin).map((row) => row.id);
+    if (!admins.includes(auth.actorId)) throw new ForbiddenError();
+    return admins;
   }
 
   private async record(

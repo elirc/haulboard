@@ -22,9 +22,10 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  customer      Customer?      @relation(fields: [customerId], references: [id])
+  customer      Customer?       @relation(fields: [customerId], references: [id])
   sessions      Session[]
-  passwordToken PasswordToken?
+  passwordToken PasswordToken?  @relation("user")
+  createdTokens PasswordToken[] @relation("creator")
 
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
@@ -50,13 +51,16 @@ model Session {
 
 /// Lets a user choose a password once. A user has at most one; a new one replaces it.
 model PasswordToken {
-  userId    String   @id @map("user_id") @db.Uuid
+  userId      String   @id @map("user_id") @db.Uuid
   /// SHA-256 of the token. The token itself is only ever in the link.
-  tokenHash String   @unique @map("token_hash")
-  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  tokenHash   String   @unique @map("token_hash")
+  /// The admin who got the link to pass on. It stops working when they leave.
+  createdById String   @map("created_by_id") @db.Uuid
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User @relation("user", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User @relation("creator", fields: [createdById], references: [id], onDelete: Cascade)
 
   @@map("password_tokens")
 }
