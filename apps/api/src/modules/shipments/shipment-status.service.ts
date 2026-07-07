@@ -53,6 +53,10 @@ interface Change {
  * Both take the caller's transaction and lock the shipment until it ends, so changes to
  * one shipment happen one after the other. Keep that transaction short, and do not call
  * a carrier inside it. The history row and the domain events are part of it.
+ *
+ * To change several shipments, use one transaction for each. If they have to change
+ * together, go through them in the order of their ids. In any other order, two
+ * transactions with the same shipments can wait for each other.
  */
 @Injectable()
 export class ShipmentStatusService {
@@ -154,7 +158,9 @@ export class ShipmentStatusService {
       return { decision: 'ignore', shipmentStatus: shipment.status };
     }
 
-    const decision = decideLeg(leg, report, new Date());
+    const mayUndoReopen = leg.status === 'exception' && report.status === 'delivered';
+    const reopenedAt = mayUndoReopen ? await this.lastReopened(tx, shipment.id) : null;
+    const decision = decideLeg({ ...leg, reopenedAt }, report, new Date());
     if (decision === 'ignore') return { decision, shipmentStatus: shipment.status };
 
     await tx.shipmentLeg.update({
@@ -191,6 +197,16 @@ export class ShipmentStatusService {
     return shipment;
   }
 
+  /** Only a reopened shipment ever leaves `delivered`. */
+  private async lastReopened(tx: Tx, shipmentId: string): Promise<Date | null> {
+    const row = await tx.shipmentStatusHistory.findFirst({
+      where: { shipmentId, fromStatus: 'delivered' },
+      orderBy: { id: 'desc' },
+      select: { occurredAt: true },
+    });
+    return row?.occurredAt ?? null;
+  }
+
   /** Keeps the legs in step, so that the next report starts from the right place. */
   private legsToMove({ reference, legs }: LockedShipment, to: ShipmentTransition['to']) {
     if (to === 'cancelled') return legs.filter(({ status }) => !isFinalStatus(status));
@@ -198,8 +214,15 @@ export class ShipmentStatusService {
       if (legs.length === 0) throw new Error(`${reference} has no legs to book`);
       return legs;
     }
-    const current = legs[currentLegIndex(legs.map(({ status }) => status))];
-    return current ? [current] : [];
+    const index = currentLegIndex(legs.map(({ status }) => status));
+    const current = legs[index];
+    // Between two legs, the problem is with the one that should go next.
+    const next =
+      current?.status === 'delivered'
+        ? legs.slice(index + 1).find(({ status }) => !isFinalStatus(status))
+        : undefined;
+    const leg = next ?? current;
+    return leg ? [leg] : [];
   }
 
   /** Writes the new status, its history row and its events. The caller holds the lock. */

@@ -184,6 +184,40 @@ describe('ShipmentStatusService', () => {
     expect(audit).toMatchObject({ action: 'shipment.reopened', actorId: dispatcher.actorId });
   });
 
+  it('keeps a shipment reopened when the old delivery is reported again', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId);
+    const leg = legIds[0]!;
+    await report(leg, 'delivered', 0);
+    await transition(dispatcher, { shipmentId: id, to: 'exception', reason: 'Wrong address' });
+
+    expect(await report(leg, 'delivered', 0)).toEqual({
+      decision: 'ignore',
+      shipmentStatus: 'exception',
+    });
+    const delivered = async () =>
+      (await eventTypes(id)).filter((type) => type === 'shipment.delivered').length;
+    expect(await delivered()).toBe(1);
+
+    // The second attempt is a new delivery.
+    expect((await report(leg, 'delivered', 10)).shipmentStatus).toBe('delivered');
+    expect(await delivered()).toBe(2);
+  });
+
+  it('puts a problem between two legs on the leg that should go next', async () => {
+    const { id, legIds } = await bookedShipment(t, customerId, ['tidewater', 'own_fleet']);
+    const legStatuses = async () => (await load(id)).legs.map(({ status }) => status);
+    await report(legIds[0]!, 'delivered', 0, 'carrier:tidewater');
+    await transition(dispatcher, { shipmentId: id, to: 'exception', reason: 'Pallet is damaged' });
+    expect(await legStatuses()).toEqual(['delivered', 'exception']);
+
+    // The first leg repeats itself, and nobody has looked at the pallet yet.
+    await report(legIds[0]!, 'delivered', 5, 'carrier:tidewater');
+    expect((await load(id)).status).toBe('exception');
+
+    await transition(dispatcher, { shipmentId: id, to: 'cancelled' });
+    expect(await legStatuses()).toEqual(['delivered', 'cancelled']);
+  });
+
   it('cancels the open legs too, and then ignores the carrier', async () => {
     const { id, legIds } = await bookedShipment(t, customerId, ['pronghorn', 'kestrel']);
     await transition(dispatcher, { shipmentId: id, to: 'cancelled', reason: 'Not needed' });

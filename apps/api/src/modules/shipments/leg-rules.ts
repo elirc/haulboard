@@ -37,12 +37,15 @@ export interface LegReport {
  */
 export type LegDecision = 'change' | 'confirm' | 'ignore';
 
+export interface LegState {
+  status: ShipmentStatus;
+  statusOccurredAt: Date;
+  /** When a dispatcher last reopened the shipment after a delivery. */
+  reopenedAt?: Date | null;
+}
+
 /** The rules for late, repeated and skipped events. See docs/shipment-state-machine.md. */
-export function decideLeg(
-  leg: { status: ShipmentStatus; statusOccurredAt: Date },
-  report: LegReport,
-  now: Date,
-): LegDecision {
+export function decideLeg(leg: LegState, report: LegReport, now: Date): LegDecision {
   const time = report.occurredAt.getTime();
   const since = leg.statusOccurredAt.getTime();
   if (time > now.getTime() + FUTURE_TOLERANCE_MS) return 'ignore';
@@ -56,8 +59,12 @@ export function decideLeg(
   // The time of a booking comes from our clock. Nothing happens to a leg before it is
   // booked, but a carrier that rounds to the minute can make it look that way.
   if (leg.status === 'booked') return 'change';
-  // The goods have arrived, whatever we thought was wrong.
-  if (isScan && leg.status === 'exception' && report.status === 'delivered') return 'change';
+  if (leg.status === 'exception' && report.status === 'delivered') {
+    // The dispatcher knew about this delivery and reopened the shipment anyway.
+    if (leg.reopenedAt && time <= leg.reopenedAt.getTime()) return 'ignore';
+    // The goods have arrived, whatever we thought was wrong.
+    if (isScan) return 'change';
+  }
 
   if (time === since) return STEP[report.status] > STEP[leg.status] ? 'change' : 'ignore';
   return time > since ? 'change' : 'ignore';

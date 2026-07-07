@@ -64,6 +64,17 @@ describe('decideLeg', () => {
     expect(decideLeg(leg('exception'), report('in_transit', '09:00:00'), now)).toBe('ignore');
   });
 
+  it('does not let the delivery that a dispatcher reopened come back', () => {
+    const reopened = { ...leg('exception', '10:00:00'), reopenedAt: at('10:00:00') };
+    expect(decideLeg(reopened, report('delivered', '09:00:00'), now)).toBe('ignore');
+    expect(decideLeg(reopened, report('delivered', '10:00:00'), now)).toBe('ignore');
+    expect(decideLeg(reopened, report('delivered', '10:30:00'), now)).toBe('change');
+
+    // The second attempt failed too, says a later scan. Then we hear that it succeeded.
+    const failedAgain = { ...reopened, statusOccurredAt: at('11:00:00') };
+    expect(decideLeg(failedAgain, report('delivered', '10:30:00'), now)).toBe('change');
+  });
+
   it('ignores an event more than 15 minutes in the future', () => {
     expect(decideLeg(leg('in_transit'), report('delivered', '12:15:00'), now)).toBe('change');
     expect(decideLeg(leg('in_transit'), report('delivered', '12:15:01'), now)).toBe('ignore');
