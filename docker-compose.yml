@@ -60,7 +60,8 @@ services:
     <<: *server
     environment: *api-env
     command: ['node', 'apps/api/dist/main.js']
-    ports: ['3400:3400']
+    # This machine only. Everybody else comes through the web container, which adds their address.
+    ports: ['127.0.0.1:3400:3400']
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

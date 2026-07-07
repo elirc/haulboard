@@ -27,6 +27,14 @@ describe('PasswordGuard', () => {
     await expect(guard.run('a@test.example', '203.0.113.1', right)).rejects.toThrow('Too many');
   });
 
+  it('counts the addresses of one IPv6 network together', async () => {
+    for (let i = 0; i < 10; i++) await guard.run('a@test.example', `2001:db8:1:2::${i}`, wrong);
+    await expect(guard.run('a@test.example', '2001:db8:1:2:9::1', right)).rejects.toThrow(
+      'Too many',
+    );
+    await expect(guard.run('a@test.example', '2001:db8:1:3::1', right)).resolves.toBe('session');
+  });
+
   it('stops many addresses that try one email', async () => {
     for (let i = 0; i < 100; i++) await guard.run('a@test.example', `203.0.113.${i}`, wrong);
     await expect(guard.run('a@test.example', '198.51.100.1', right)).rejects.toThrow('Too many');

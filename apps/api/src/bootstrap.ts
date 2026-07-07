@@ -11,8 +11,9 @@ export function configureHttp(app: INestApplication): void {
   const config = app.get<AppConfig>(APP_CONFIG);
   const express = app as NestExpressApplication;
   express.disable('x-powered-by');
-  // The web container proxies to us, so the caller's address is in X-Forwarded-For.
-  express.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  // Every proxy adds the address it was called from to the end of X-Forwarded-For. What
+  // stands before the entries of our own proxies was written by the caller.
+  express.set('trust proxy', config.TRUSTED_PROXY_COUNT);
   express.set('json replacer', bigintAsString);
   express.useBodyParser('json', { limit: '1mb' });
   app.use(correlationMiddleware);

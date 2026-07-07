@@ -9,6 +9,12 @@ const schema = z.object({
   REDIS_URL: z.string().default('redis://localhost:6470'),
   API_PORT: z.coerce.number().int().default(3400),
   WEB_ORIGIN: z.string().default('http://localhost:5400'),
+  /**
+   * How many proxies of ours stand in front of the API. One: the nginx of the web
+   * container. Too high, and callers can choose the address that we limit and audit.
+   * Too low, and all of them share the address of a proxy.
+   */
+  TRUSTED_PROXY_COUNT: z.coerce.number().int().min(0).default(1),
   /** "memory" runs jobs inside the process. Tests use it; nothing else should. */
   JOB_DRIVER: z.enum(['bullmq', 'memory']).default('bullmq'),
   OUTBOX_INTERVAL_MS: z.coerce.number().int().min(100).default(1000),
