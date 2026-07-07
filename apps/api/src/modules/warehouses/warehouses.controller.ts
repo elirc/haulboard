@@ -11,8 +11,9 @@ import {
   type PageQuery,
   type Warehouse,
 } from '@haulboard/contracts';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { Roles } from '../../platform/auth/decorators';
+import { IdPipe } from '../../platform/http/id.pipe';
 import { ZodPipe } from '../../platform/http/zod.pipe';
 import { WarehousesService } from './warehouses.service';
 
@@ -37,14 +38,14 @@ export class WarehousesController {
 
   @Roles('customer', 'dispatcher', 'warehouse', 'billing')
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string): Promise<Warehouse> {
+  get(@Param('id', new IdPipe('Warehouse')) id: string): Promise<Warehouse> {
     return this.warehouses.get(id);
   }
 
   @Roles('warehouse')
   @Post(':id/bins')
   createBin(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', new IdPipe('Warehouse')) id: string,
     @Body(new ZodPipe(createBinSchema)) input: CreateBinInput,
   ): Promise<Bin> {
     return this.warehouses.createBin(id, input);
@@ -53,7 +54,7 @@ export class WarehousesController {
   @Roles('dispatcher', 'warehouse')
   @Get(':id/bins')
   listBins(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', new IdPipe('Warehouse')) id: string,
     @Query(new ZodPipe(listBinsQuerySchema)) query: ListBinsQuery,
   ): Promise<Page<Bin>> {
     return this.warehouses.listBins(id, query);

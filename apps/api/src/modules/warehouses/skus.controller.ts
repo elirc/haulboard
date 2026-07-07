@@ -7,9 +7,10 @@ import {
   type Sku,
   type SkuStock,
 } from '@haulboard/contracts';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { Auth, Roles } from '../../platform/auth/decorators';
+import { IdPipe } from '../../platform/http/id.pipe';
 import { ZodPipe } from '../../platform/http/zod.pipe';
 import { SkusService } from './skus.service';
 
@@ -37,13 +38,13 @@ export class SkusController {
 
   @Roles('customer', 'dispatcher', 'warehouse', 'billing')
   @Get(':id')
-  get(@Auth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<Sku> {
+  get(@Auth() auth: AuthContext, @Param('id', new IdPipe('SKU')) id: string): Promise<Sku> {
     return this.skus.get(auth, id);
   }
 
   @Roles('customer', 'dispatcher', 'warehouse', 'billing')
   @Get(':id/stock')
-  stock(@Auth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<SkuStock> {
+  stock(@Auth() auth: AuthContext, @Param('id', new IdPipe('SKU')) id: string): Promise<SkuStock> {
     return this.skus.stock(auth, id);
   }
 }

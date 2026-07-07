@@ -98,6 +98,7 @@ describe('warehouses over HTTP', () => {
 
       await customerUser.get(`/api/skus/${theirs.body.id}`).expect(404);
       await customerUser.get(`/api/skus/${theirs.body.id}/stock`).expect(404);
+      await customerUser.get('/api/skus/not-an-id').expect(404);
       await dispatcher.get(`/api/skus/${theirs.body.id}`).expect(200, theirs.body);
     });
 
@@ -125,7 +126,7 @@ describe('warehouses over HTTP', () => {
           .post('/api/skus', { code: uniqueCode('OTHER'), name: 'Other' })
           .expect(201);
       }
-      const url = `/api/skus?search=${word.toLowerCase()}&limit=2`;
+      const url = `/api/skus?q=${word.toLowerCase()}&limit=2`;
       const first = await customerUser.get(url).expect(200);
       const second = await customerUser.get(`${url}&cursor=${first.body.nextCursor}`).expect(200);
       const codes = [...first.body.items, ...second.body.items].map((sku: Sku) => sku.code);
