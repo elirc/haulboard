@@ -68,7 +68,7 @@ export const listSkusQuerySchema = pageQuerySchema.extend({
   /** For staff. */
   customerId: z.uuid().optional(),
   /** Part of the code or the name. */
-  search: z.string().trim().max(100).optional(),
+  q: z.string().trim().max(100).optional(),
 });
 export type ListSkusQuery = z.infer<typeof listSkusQuerySchema>;
 

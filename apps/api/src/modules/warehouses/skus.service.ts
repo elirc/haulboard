@@ -34,8 +34,8 @@ export class SkusService {
   }
 
   async list(caller: Caller, query: ListSkusQuery): Promise<Page<Sku>> {
-    const { customerId, search, cursor, limit } = query;
-    const contains = search ? { contains: search, mode: 'insensitive' as const } : undefined;
+    const { customerId, q, cursor, limit } = query;
+    const contains = q ? { contains: q, mode: 'insensitive' as const } : undefined;
     const rows = await this.prisma.client.sku.findMany({
       where: scopeToTenant(caller, {
         customerId,
