@@ -32,11 +32,14 @@ export class PasswordsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  /** A link to choose a password. It replaces an earlier one, so only the newest works. */
-  async createLink(tx: Tx, userId: string): Promise<SetPasswordLink> {
+  /**
+   * A link to choose a password. It replaces an earlier one, so only the newest works.
+   * `createdById` is the admin who will see it.
+   */
+  async createLink(tx: Tx, userId: string, createdById: string): Promise<SetPasswordLink> {
     const token = newToken();
     const expiresAt = new Date(Date.now() + LINK_LIFETIME_MS);
-    const data = { tokenHash: hashToken(token), expiresAt };
+    const data = { tokenHash: hashToken(token), createdById, expiresAt };
     await tx.passwordToken.upsert({
       where: { userId },
       create: { userId, ...data },
@@ -47,6 +50,14 @@ export class PasswordsService {
       setPasswordUrl: `${this.config.WEB_ORIGIN}/set-password#token=${token}`,
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  /**
+   * Ends the unused links that this admin made for others. They may have kept a copy,
+   * and an invitation for a new admin would let them back in.
+   */
+  async endLinksFrom(tx: Tx, createdById: string): Promise<void> {
+    await tx.passwordToken.deleteMany({ where: { createdById } });
   }
 
   async setWithLink({ token, password }: SetPasswordInput, ip: string | null): Promise<void> {

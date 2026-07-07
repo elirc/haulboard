@@ -1,4 +1,5 @@
-import type { Response } from 'supertest';
+import { randomUUID } from 'node:crypto';
+import type { Response, Test } from 'supertest';
 import { createTestApp, TEST_PASSWORD, type TestApp, type TestClient } from '../support/app';
 
 const NEW_PASSWORD = 'a different long password';
@@ -63,6 +64,48 @@ describe('passwords', () => {
       await setPassword(token).expect(422);
       const user = await t.prisma.user.findUniqueOrThrow({ where: { id: userId } });
       expect(user.passwordHash).toBeNull();
+    });
+
+    it('stop working when the admin who made them loses the right to', async () => {
+      const removals: ((id: string) => Test)[] = [
+        (id) => admin.post(`/api/users/${id}/disable`),
+        (id) => admin.post(`/api/users/${id}/reset-password`),
+        (id) => admin.put(`/api/users/${id}/role`, { role: 'dispatcher' }),
+      ];
+      for (const remove of removals) {
+        const leaver = await t.as('admin');
+        const colleague = await t.as('billing');
+        const email = `spare-${randomUUID()}@test.example`;
+        const invited = await leaver
+          .post('/api/users', { email, name: 'Spare', role: 'admin' })
+          .expect(201);
+        const again = await leaver
+          .post(`/api/users/${colleague.userId}/reset-password`)
+          .expect(200);
+
+        await remove(leaver.userId).expect(200);
+        await setPassword(tokenIn(invited.body)).expect(422);
+        await setPassword(tokenIn(again.body)).expect(422);
+
+        // Whoever was invited for a good reason gets a new link from somebody else.
+        await setPassword(await reset(invited.body.user.id)).expect(204);
+      }
+    });
+
+    it('are not made by an admin who is being disabled at that moment', async () => {
+      const leaver = await t.as('admin');
+      const email = `spare-${randomUUID()}@test.example`;
+      let invitation: Promise<Response> | undefined;
+      await t.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: leaver.userId }, data: { disabledAt: new Date() } });
+        // Passes the session check, because the change is not committed yet.
+        invitation = leaver
+          .post('/api/users', { email, name: 'Spare', role: 'admin' })
+          .then((res) => res);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      });
+      expect((await invitation)?.status).toBe(403);
+      expect(await t.prisma.user.count({ where: { email } })).toBe(0);
     });
 
     it('do not accept a short password', async () => {
