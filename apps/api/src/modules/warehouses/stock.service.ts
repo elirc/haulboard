@@ -18,12 +18,17 @@ export interface StockMove {
   fromBinId: string;
   toBinId: string;
   quantity: number;
+  /** Move reserved units, which stay reserved. Without it, only available units move. */
+  reserved?: boolean;
 }
 
 export interface StockRequest<L> {
   /** Written to every movement. Not used for access checks, see StockService. */
   caller: Caller;
-  /** What the movement is for: `{ type: 'order', id: order.id }`. */
+  /**
+   * What the movement is for: `{ type: 'order', id: order.id }`. Give the same cause
+   * from `reserve` to `ship`, then the movements tell who holds a reservation.
+   */
   cause?: { type: string; id: string };
   lines: L[];
 }
@@ -93,7 +98,11 @@ export class StockService {
     await this.apply(tx, 'ship', request);
   }
 
-  /** Moves available stock to another bin of the same warehouse. Reserved stock stays. */
+  /**
+   * Moves stock to another bin of the same warehouse. A line with `reserved` takes the
+   * reservation along, as picking does. A level only knows how many units are reserved,
+   * not for whom, so only the holder may do that, and has to remember the new bin.
+   */
   async move(tx: Tx, request: StockRequest<StockMove>): Promise<void> {
     const { lines } = request;
     lines.forEach(assertQuantity);
@@ -114,10 +123,13 @@ export class StockService {
         throw new InvalidInputError('Stock can only be moved inside one warehouse');
       }
     }
-    const changes = lines.flatMap((line) => [
-      { ...from(line), onHand: -line.quantity, reserved: 0 },
-      { ...to(line), onHand: line.quantity, reserved: 0 },
-    ]);
+    const changes = lines.flatMap((line) => {
+      const reserved = line.reserved ? line.quantity : 0;
+      return [
+        { ...from(line), onHand: -line.quantity, reserved: -reserved },
+        { ...to(line), onHand: line.quantity, reserved },
+      ];
+    });
     await writeChanges(tx, 'move', levels, changes, request);
   }
 
