@@ -22,6 +22,7 @@ for its tables.
 ```mermaid
 flowchart TD
   Identity --> Customers
+  Identity --> Notifications
   Customers --> Shipments
   Carriers --> Shipments
   Shipments --> Warehouses
