@@ -21,13 +21,14 @@ describe('pagination', () => {
   });
 
   it('uses the id to break ties', () => {
-    const cursor = encodeCursor(row('b', 2));
+    const id = '3f0e8a52-6c1d-4b8e-9a57-2d1f0c4b7e61';
+    const cursor = encodeCursor(row(id, 2));
     expect(afterCursor(cursor)).toEqual({
       AND: [
         {
           OR: [
             { createdAt: { lt: row('b', 2).createdAt } },
-            { createdAt: row('b', 2).createdAt, id: { lt: 'b' } },
+            { createdAt: row('b', 2).createdAt, id: { lt: id } },
           ],
         },
       ],
@@ -43,6 +44,7 @@ describe('pagination', () => {
 
   it('rejects a cursor it did not make', () => {
     expect(() => decodeCursor('nonsense')).toThrow('Unknown cursor');
+    expect(() => afterCursor(encodeCursor(row('nonsense', 2)))).toThrow('Unknown cursor');
     expect(() => afterBigintCursor(encodeCursor(row('b', 2)))).toThrow('Unknown cursor');
   });
 });
