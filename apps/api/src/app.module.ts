@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { PricingModule } from './modules/billing/pricing.module';
+import { CarriersModule } from './modules/carriers/carriers.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -17,6 +18,7 @@ import { PlatformModule } from './platform/platform.module';
     PlatformModule,
     AuditModule,
     PricingModule,
+    CarriersModule,
     CustomersModule,
     IdentityModule,
     NotificationsModule,

@@ -74,6 +74,24 @@ curl -X PUT localhost:4701/__control/failures -d '{ "errorRate": 0.3, "duplicate
 
 To start with one, add the `FAIL_*` variables to the carrier in `docker-compose.yml`.
 
+## How Haulboard calls them
+
+Each carrier has an adapter in `apps/api/src/modules/carriers`. All adapters have the
+same methods and raise the same four errors, see
+[ADR 0005](../adr/0005-carrier-adapters.md). They send their calls through
+`CarrierHttpClient`, which looks after the rest:
+
+- 5 seconds for one try, and at most 3 tries in 20 seconds. Rates get 3 seconds and at
+  most 8 in total, because somebody is waiting for them.
+- A longer `Retry-After` goes back to the caller as `retryAfterMs`.
+- After 5 failures in a row, no calls for 30 seconds. Then one call may try. The API
+  and the worker count separately.
+- One row in `carrier_calls` for every try.
+
+The client cannot know what is safe to repeat, so every call has to say it in
+`canRepeat`. When an error has `mayHaveWorked`, the carrier may have done the work all
+the same: repeat the call with the same reference, and do not start over with a new one.
+
 ## In tests
 
 Every carrier is also a package that starts the real mock inside the test process,
