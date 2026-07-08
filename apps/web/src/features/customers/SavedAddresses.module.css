@@ -1,0 +1,26 @@
+.empty {
+  color: var(--ink-soft);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+
+.item {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.label {
+  font-size: var(--text-m);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+}

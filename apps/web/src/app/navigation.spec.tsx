@@ -20,6 +20,7 @@ const sections = [
   section('Deliveries', 'Fleet', ['driver']),
   section('Invoices', 'Billing', ['customer', 'billing']),
   section('Users', 'Settings', []),
+  { ...section('Account', 'Settings', ['customer']), personal: true },
 ];
 
 function openAs(role: Role, path = '/') {
@@ -30,7 +31,7 @@ const heading = (name: string) => screen.findByRole('heading', { name, level: 1 
 
 describe('navigation', () => {
   it.each<[Role, string[]]>([
-    ['customer', ['Home', 'Shipments', 'Invoices']],
+    ['customer', ['Home', 'Shipments', 'Invoices', 'Account']],
     ['dispatcher', ['Home', 'Shipments']],
     ['warehouse', ['Home', 'Picking']],
     ['billing', ['Home', 'Invoices']],
@@ -70,8 +71,12 @@ describe('navigation', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
-  it('explains when a page is for another role', async () => {
-    openAs('customer', '/picking');
+  it.each<[Role, string]>([
+    ['customer', '/picking'],
+    // Admins have no account of their own.
+    ['admin', '/account'],
+  ])('explains to a %s that %s is for another role', async (role, path) => {
+    openAs(role, path);
     expect(await heading('Not available to you')).toBeInTheDocument();
   });
 
