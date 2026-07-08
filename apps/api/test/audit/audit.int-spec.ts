@@ -111,6 +111,9 @@ describe('audit log', () => {
     for (const hidden of [system, staff]) {
       expect(hidden).toMatchObject({ actor: { id: null, name: null }, details: null, ip: null });
     }
+    for (const actorId of [admin.userId, 'billing']) {
+      await client.get(`/api/audit?actorId=${actorId}`).expect(422);
+    }
     expect((await list(admin, { customerId: customer.id })).items[2]!.details).toEqual({
       note: 'pays late',
     });
