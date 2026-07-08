@@ -1,0 +1,69 @@
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { DAY_MS, Housekeeping } from '../housekeeping/housekeeping';
+import { PrismaService } from '../prisma/prisma.service';
+
+/**
+ * Consumers get their own copy of an event, so the row has done its work once it is
+ * published. We keep it for a week to be able to look into a problem.
+ */
+const KEEP_PUBLISHED_MS = 7 * DAY_MS;
+
+/**
+ * Without its marker, an event would be handled a second time. This has to be longer
+ * than a job can live: a little over an hour of retries, and then 7 days in Redis,
+ * where somebody can start it again.
+ */
+const KEEP_PROCESSED_MS = 30 * DAY_MS;
+
+/**
+ * The rows are chosen in a CTE of their own, because PostgreSQL may run a subquery
+ * with a LIMIT more than once and delete more than we asked for.
+ */
+@Injectable()
+export class OutboxCleanup implements OnModuleInit {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly housekeeping: Housekeeping,
+  ) {}
+
+  onModuleInit(): void {
+    this.housekeeping.register({
+      table: 'outbox_events',
+      deleteBatch: (now, limit) => this.deletePublished(before(now, KEEP_PUBLISHED_MS), limit),
+    });
+    this.housekeeping.register({
+      table: 'processed_events',
+      deleteBatch: (now, limit) => this.deleteProcessed(before(now, KEEP_PROCESSED_MS), limit),
+    });
+  }
+
+  /** An event that was never published has no `published_at`, so it stays, however old it is. */
+  private deletePublished(cutoff: string, limit: number): Promise<number> {
+    return this.prisma.client.$executeRaw`
+      WITH old AS MATERIALIZED (
+        SELECT id FROM outbox_events
+        WHERE published_at < ${cutoff}::timestamptz
+        ORDER BY id
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )
+      DELETE FROM outbox_events USING old WHERE outbox_events.id = old.id`;
+  }
+
+  private deleteProcessed(cutoff: string, limit: number): Promise<number> {
+    return this.prisma.client.$executeRaw`
+      WITH old AS MATERIALIZED (
+        SELECT consumer, event_id FROM processed_events
+        WHERE processed_at < ${cutoff}::timestamptz
+        ORDER BY processed_at
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )
+      DELETE FROM processed_events USING old
+      WHERE processed_events.consumer = old.consumer AND processed_events.event_id = old.event_id`;
+  }
+}
+
+function before(now: Date, ageMs: number): string {
+  return new Date(now.getTime() - ageMs).toISOString();
+}

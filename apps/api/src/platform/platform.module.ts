@@ -1,11 +1,13 @@
 import { Global, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { AuditService } from './audit/audit.service';
+import { Housekeeping } from './housekeeping/housekeeping';
 import { BullJobQueue } from './jobs/bull-job-queue';
 import { JobQueue } from './jobs/job-queue';
 import { MemoryJobQueue } from './jobs/memory-job-queue';
 import { ProcessorRegistry } from './jobs/processor-registry';
 import { EventConsumers } from './outbox/event-consumers';
+import { OutboxCleanup } from './outbox/outbox-cleanup';
 import { OutboxRelay } from './outbox/outbox-relay';
 import { OutboxService } from './outbox/outbox.service';
 import { PrismaService } from './prisma/prisma.service';
@@ -35,6 +37,8 @@ import { RedisRateLimiter } from './rate-limit/redis-rate-limiter';
     EventConsumers,
     OutboxService,
     OutboxRelay,
+    OutboxCleanup,
+    Housekeeping,
     AuditService,
   ],
   exports: [
@@ -44,6 +48,7 @@ import { RedisRateLimiter } from './rate-limit/redis-rate-limiter';
     ProcessorRegistry,
     EventConsumers,
     OutboxService,
+    Housekeeping,
     AuditService,
   ],
 })
