@@ -1,4 +1,8 @@
-import { StockService, type StockLine } from '../../src/modules/warehouses/stock.service';
+import {
+  StockService,
+  type StockLine,
+  type StockMove,
+} from '../../src/modules/warehouses/stock.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { PrismaService, type Tx } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp } from '../support/app';
@@ -26,10 +30,10 @@ describe('StockService', () => {
   type LineAction = 'receive' | 'reserve' | 'release' | 'ship';
   const run = (action: LineAction, ...lines: StockLine[]) =>
     inTransaction((tx) => stock[action](tx, { caller, lines }));
+  const moveLines = (...lines: StockMove[]) =>
+    inTransaction((tx) => stock.move(tx, { caller, lines }));
   const move = (skuId: string, fromBinId: string, toBinId: string, quantity: number) =>
-    inTransaction((tx) =>
-      stock.move(tx, { caller, lines: [{ skuId, fromBinId, toBinId, quantity }] }),
-    );
+    moveLines({ skuId, fromBinId, toBinId, quantity });
 
   /** A new SKU with this many units in a new bin, and a second, empty bin next to it. */
   async function setUp(onHand: number) {
@@ -129,6 +133,39 @@ describe('StockService', () => {
       });
       await move(skuId, binId, otherBinId, 3);
       expect(await levelOf(skuId, binId)).toEqual({ onHand: 7, reserved: 7 });
+    });
+
+    it('takes the reservation along when picked goods move', async () => {
+      const { skuId, binId, otherBinId } = await setUp(10);
+      await run('reserve', { skuId, binId, quantity: 7 });
+      const pick = { skuId, fromBinId: binId, toBinId: otherBinId, reserved: true };
+
+      await expect(moveLines({ ...pick, quantity: 8 })).rejects.toMatchObject({
+        code: 'not_reserved',
+        details: [{ skuId, binId, requested: 8, reserved: 7 }],
+      });
+      await moveLines({ ...pick, quantity: 5 });
+      expect(await levelOf(skuId, binId)).toEqual({ onHand: 5, reserved: 2 });
+      expect(await levelOf(skuId, otherBinId)).toEqual({ onHand: 5, reserved: 5 });
+
+      await run('ship', { skuId, binId: otherBinId, quantity: 5 });
+      expect(await levelOf(skuId, otherBinId)).toEqual({ onHand: 0, reserved: 0 });
+      await expectMovementsToMatchLevels(t, skuId);
+    });
+
+    it('checks reserved and available units separately in one move', async () => {
+      const { skuId, binId, otherBinId } = await setUp(10);
+      await run('reserve', { skuId, binId, quantity: 7 });
+      const line = { skuId, fromBinId: binId, toBinId: otherBinId };
+      const reserved = { ...line, quantity: 7, reserved: true };
+
+      await expect(moveLines(reserved, { ...line, quantity: 4 })).rejects.toMatchObject({
+        code: 'insufficient_stock',
+        details: [{ skuId, binId, requested: 4, available: 3 }],
+      });
+      await moveLines(reserved, { ...line, quantity: 3 });
+      expect(await levelOf(skuId, binId)).toEqual({ onHand: 0, reserved: 0 });
+      expect(await levelOf(skuId, otherBinId)).toEqual({ onHand: 10, reserved: 7 });
     });
 
     it('does not move stock to another warehouse, or to where it already is', async () => {
@@ -232,6 +269,7 @@ describe('StockService', () => {
           run('release', { ...line, quantity: 1 }),
           run('receive', { ...line, binId: otherBinId, quantity: 2 }),
           move(skuId, binId, otherBinId, 2),
+          moveLines({ skuId, fromBinId: binId, toBinId: otherBinId, quantity: 1, reserved: true }),
         ]).flat(),
       );
       for (const result of results) {

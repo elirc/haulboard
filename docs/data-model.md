@@ -76,6 +76,7 @@ movements always equals `on_hand`.
 | --- | --- | --- | --- |
 | `receive` | + | | |
 | `move` | - in one bin, + in the other | | not enough available, or the bins are in different warehouses |
+| `move` with `reserved` | - in one bin, + in the other | - in one bin, + in the other | not enough reserved, or the bins are in different warehouses |
 | `reserve` | | + | not enough available |
 | `release` | | - | not enough reserved |
 | `ship` | - | - | not enough reserved |
@@ -95,6 +96,9 @@ Rules for code that changes stock:
   deadlocks inside a call, not between two calls.
 - **Your own row first.** Lock the order or receipt and check its status, then call
   `StockService`. It does not notice when the same work is sent twice.
+- **One cause from `reserve` to `ship`.** `reserved` is only a number. Who holds it is
+  the sum of `reserved_change` per cause, and that works only if picking, releasing
+  and shipping name the same order as the reservation did.
 - Check constraints keep `on_hand` at zero or more and `reserved` between zero and
   `on_hand`. They are there for the day that somebody forgets the rules above.
 
