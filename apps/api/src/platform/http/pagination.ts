@@ -1,5 +1,8 @@
 import type { Page } from '@haulboard/contracts';
+import { z } from 'zod';
 import { InvalidInputError } from './errors';
+
+const uuid = z.uuid();
 
 /**
  * Position in a list ordered by `createdAt` and then `id`, both descending.
@@ -22,11 +25,14 @@ export function decodeCursor(cursor: string): Cursor {
 }
 
 /**
- * Prisma filter for the rows after the cursor. It sits under `AND`, so it can be
- * spread next to a filter that has an `OR` of its own.
+ * Prisma filter for the rows after the cursor, in a table with a uuid key. It sits
+ * under `AND`, so it can be spread next to a filter that has an `OR` of its own.
  */
 export function afterCursor(cursor: string | undefined) {
-  return olderThan(cursor, (id) => id);
+  return olderThan(cursor, (id) => {
+    if (!uuid.safeParse(id).success) throw new InvalidInputError('Unknown cursor');
+    return id;
+  });
 }
 
 /** The same for tables with a bigint key. */
