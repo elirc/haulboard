@@ -65,6 +65,22 @@ every consumer has moved.
   shipment's delivery charges once.
 - **Stops.** `kind` is `pickup` or `delivery`.
 
+### Which events become notifications
+
+The `notifications` consumer writes one in-app notification per person:
+
+| Event | Who | On by default |
+| --- | --- | --- |
+| `shipment.booked` | users of the account | yes |
+| `shipment.status_changed`, for the steps between booking and delivery | users of the account | no |
+| `shipment.delivered` | users of the account | yes |
+| `shipment.exception` | users of the account, and every dispatcher | yes |
+| `shipment.cancelled` | users of the account | yes |
+
+People can change each of these for themselves. Disabled users get nothing. The
+table is `NOTIFICATION_RULES` in `packages/contracts/src/notifications.ts`. The
+consumer does not listen yet to the other events that the catalogue lists for it.
+
 ## What customers can subscribe to
 
 Customer webhooks expose part of the list under stable public names:

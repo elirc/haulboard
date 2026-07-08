@@ -97,6 +97,10 @@ name, time).
 `api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
 `daily_warehouse_stats`, `feature_flags`.
 
+A notification belongs to one user, not to an account, and is read by `user_id`.
+`notification_preferences` holds only what someone changed; the defaults are in
+`packages/contracts`.
+
 A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
 `storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
 issued invoice never changes; corrections are new charges.
