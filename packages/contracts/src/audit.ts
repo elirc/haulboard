@@ -7,6 +7,7 @@ export const auditQuerySchema = pageQuerySchema.extend({
   action: z.string().max(100).optional(),
   entityType: z.string().max(100).optional(),
   entityId: z.string().max(100).optional(),
+  /** Admins only. Customers do not see who did something, so they cannot ask for it. */
   actorId: z.string().max(100).optional(),
   /** Staff only. Customers always get their own account. */
   customerId: z.uuid().optional(),

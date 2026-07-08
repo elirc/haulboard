@@ -3,6 +3,7 @@ import type { AuditLog } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { scopeToTenant } from '../../platform/auth/tenant';
+import { InvalidInputError } from '../../platform/http/errors';
 import { afterBigintCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { UsersService } from '../identity/users.service';
@@ -18,6 +19,12 @@ export class AuditLogService {
 
   async list(auth: AuthContext, query: AuditQuery): Promise<Page<AuditLogEntry>> {
     const { action, entityType, entityId, actorId, customerId, from, to, limit, cursor } = query;
+    // The answer would tell a customer what we hide in the entries.
+    if (actorId && auth.role === 'customer') {
+      throw new InvalidInputError('Some fields are not valid', [
+        { path: 'actorId', message: 'Only admins can filter by person' },
+      ]);
+    }
     const rows = await this.prisma.client.auditLog.findMany({
       where: {
         ...scopeToTenant(auth, { customerId }),
