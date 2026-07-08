@@ -27,9 +27,9 @@ export function createRoutes(sections: readonly Section[]): RouteObject[] {
                   errorElement: <CrashPage />,
                   children: [
                     { index: true, element: <HomePage sections={sections} /> },
-                    ...sections.map(({ path, roles, routes }) => ({
+                    ...sections.map(({ path, roles, personal, routes }) => ({
                       path,
-                      element: <RequireRole roles={roles} />,
+                      element: <RequireRole roles={roles} personal={personal} />,
                       children: routes,
                     })),
                     { path: '*', element: <NotFoundPage /> },

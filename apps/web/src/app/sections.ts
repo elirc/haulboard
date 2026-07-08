@@ -1,3 +1,4 @@
+import { customerSections } from '../features/customers/sections';
 import { shipmentSections } from '../features/shipments/sections';
 import type { Section } from './section';
 
@@ -6,4 +7,4 @@ import type { Section } from './section';
  * `src/features/<domain>/sections.ts` and adds one line here. Within a group,
  * the navigation follows this order.
  */
-export const sections: Section[] = [...shipmentSections];
+export const sections: Section[] = [...shipmentSections, ...customerSections];

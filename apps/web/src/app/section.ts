@@ -19,6 +19,11 @@ export interface Section {
   group: (typeof NAV_GROUPS)[number];
   /** Who sees the link and may open the pages. Admins always may. Match the API's `@Roles`. */
   roles: readonly Role[];
+  /**
+   * The pages are about the person's own account or route. Admins have neither, so this
+   * takes the section away from them.
+   */
+  personal?: boolean;
   /** Pages, relative to `path`. The one with `index: true` opens from the navigation. */
   routes: RouteObject[];
 }
