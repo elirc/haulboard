@@ -150,7 +150,7 @@ name, time).
 | `webhook_subscriptions` | Customer URL, event types, signing secret, status |
 | `webhook_deliveries` | One per event and subscription, with attempts and next try |
 | `webhook_dead_letters` | Deliveries that used up their attempts |
-| `outbox_events` | Domain events waiting for the relay |
+| `outbox_events` | Domain events, waiting for the relay or relayed in the last 7 days |
 | `processed_events` | Consumer and event id, for idempotent consumers |
 
 ## Billing, notifications and the rest
@@ -180,6 +180,19 @@ until midnight UTC.
 A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
 `storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
 issued invoice never changes; corrections are new charges.
+
+## What we delete
+
+The `housekeeping` job runs once a day and deletes in batches:
+
+| Rows | When | Why then |
+| --- | --- | --- |
+| `outbox_events` | 7 days after they were relayed, never before | Consumers have their own copy. A week is for looking into a problem |
+| `processed_events` | after 30 days | Without its marker, an event could be handled twice. Failed jobs can be started again for 7 days |
+| `sessions`, `password_tokens` | when they have expired | They no longer work |
+
+A module registers its own tables with `Housekeeping`. If a run fails, the next one
+continues with what is left.
 
 ## Expected volume
 
