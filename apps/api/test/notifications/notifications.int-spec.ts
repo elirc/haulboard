@@ -106,6 +106,30 @@ describe('notifications', () => {
     });
   });
 
+  it('is done with an event that nobody wants to hear about', async () => {
+    const [quiet, closed] = [await t.createCustomer(), await t.createCustomer()];
+    await t.as('customer', quiet.id);
+    const former = await t.as('customer', closed.id);
+    await t.prisma.user.update({
+      where: { id: former.userId },
+      data: { disabledAt: new Date() },
+    });
+
+    const shipmentIds = [
+      await publish(quiet.id, statusChanged('out_for_delivery')),
+      await publish(closed.id, delivered),
+    ];
+
+    for (const shipmentId of shipmentIds) {
+      expect(await t.prisma.notification.count({ where: { subjectId: shipmentId } })).toBe(0);
+      const { id } = await t.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: shipmentId },
+      });
+      const handled = { consumer: 'notifications', eventId: id };
+      expect(await t.prisma.processedEvent.count({ where: handled })).toBe(1);
+    }
+  });
+
   describe('one notification per change', () => {
     it('says "delivered" once, although two events report it', async () => {
       const { id } = await t.createCustomer();
