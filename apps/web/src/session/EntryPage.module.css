@@ -6,7 +6,7 @@
   place-items: start center;
 }
 
-.form {
+.box {
   display: grid;
   gap: var(--space-4);
   width: min(100%, 22rem);
@@ -26,12 +26,12 @@
   font-size: var(--text-xl);
 }
 
-.note {
-  color: var(--ink-soft);
+/* The two classes below are for the pages inside. */
+.form {
+  display: grid;
+  gap: var(--space-4);
 }
 
-.error {
-  padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--bad);
-  background: var(--bad-tint);
+.note {
+  color: var(--ink-soft);
 }

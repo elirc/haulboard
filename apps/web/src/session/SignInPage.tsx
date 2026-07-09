@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, type Location } from 'react-router';
-import { errorMessage, fieldErrors } from '../api/errors';
-import { Button, TextField } from '../components';
+import { fieldErrors } from '../api/errors';
+import { Button, FormError, TextField } from '../components';
+import { EntryPage } from './EntryPage';
 import { useSession, useSignIn, type Session } from './session';
-import styles from './SignInPage.module.css';
+import styles from './EntryPage.module.css';
 
 /** What RequireSession passes along with the redirect. */
 export interface SignInState {
@@ -45,23 +46,15 @@ export function SignInPage() {
   }
 
   const refused = fieldErrors(signIn.error);
-  const hasFieldError = Object.keys(refused).length > 0;
 
   return (
-    <main className={styles.page}>
-      <title>Sign in · Haulboard</title>
+    <EntryPage title="Sign in">
       <form className={styles.form} onSubmit={submit} noValidate>
-        <p className={styles.brand}>Haulboard</p>
-        <h1 className={styles.title}>Sign in</h1>
         {ended === 'expired' && (
           <p className={styles.note}>Your session has ended. Sign in to go back to your page.</p>
         )}
         {ended === 'signed-out' && <p className={styles.note}>You are signed out.</p>}
-        {signIn.isError && !hasFieldError && (
-          <p className={styles.error} role="alert">
-            {errorMessage(signIn.error)}
-          </p>
-        )}
+        <FormError error={signIn.error} />
         <TextField
           label="Email"
           name="email"
@@ -81,6 +74,6 @@ export function SignInPage() {
           Sign in
         </Button>
       </form>
-    </main>
+    </EntryPage>
   );
 }
