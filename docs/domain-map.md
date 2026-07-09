@@ -7,7 +7,7 @@ for its tables.
 | --- | --- | --- | --- |
 | Identity | `identity` | users, sessions, roles | none |
 | Customers | `customers` | customers, addresses | identity |
-| Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers |
+| Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers, prices from billing |
 | Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
 | Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments |
 | Carriers | `carriers` | carrier accounts, labels, call log | none |
@@ -25,6 +25,7 @@ flowchart TD
   Identity --> Notifications
   Customers --> Shipments
   Carriers --> Shipments
+  Pricing[Billing: prices] --> Shipments
   Shipments --> Warehouses
   Shipments --> Fleet
   Shipments --> Tracking
@@ -37,6 +38,10 @@ flowchart TD
 ```
 
 Solid lines are service calls. Dotted lines are domain events.
+
+Shipments and billing need each other: quotes need a price, and charges need the
+shipment. So rate cards and prices are a Nest module of their own, `PricingModule`,
+which knows nothing about shipments. Import that one to ask for a price.
 
 ## Roles
 

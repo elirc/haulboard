@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from './config/config.module';
+import { PricingModule } from './modules/billing/pricing.module';
 import { CustomersModule } from './modules/customers/customers.module';
-import { BillingModule } from './modules/billing/billing.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OpsModule } from './modules/ops/ops.module';
@@ -14,13 +14,13 @@ import { PlatformModule } from './platform/platform.module';
   imports: [
     ConfigModule,
     PlatformModule,
+    PricingModule,
     CustomersModule,
     IdentityModule,
     NotificationsModule,
+    OpsModule,
     ShipmentsModule,
     WarehousesModule,
-    BillingModule,
-    OpsModule,
   ],
 })
 export class AppModule {}
