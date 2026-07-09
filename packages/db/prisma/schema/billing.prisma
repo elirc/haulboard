@@ -10,6 +10,8 @@ model RateCard {
   validTo          DateTime? @map("valid_to") @db.Date
   /// Hundredths of a percent of the base price: 1250 is 12.5%.
   fuelSurchargeBps Int       @default(0) @map("fuel_surcharge_bps")
+  /// Saved by mistake and taken back before it started. No price comes from it.
+  withdrawnAt      DateTime? @map("withdrawn_at") @db.Timestamptz(3)
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

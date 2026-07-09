@@ -10,6 +10,7 @@ CREATE TABLE "rate_cards" (
     "valid_from" DATE NOT NULL,
     "valid_to" DATE,
     "fuel_surcharge_bps" INTEGER NOT NULL DEFAULT 0,
+    "withdrawn_at" TIMESTAMPTZ(3),
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ(3) NOT NULL,
 
@@ -48,10 +49,11 @@ ALTER TABLE "rate_card_lines"
   ADD CONSTRAINT "rate_card_lines_values_check"
   CHECK ("zone" BETWEEN 1 AND 8 AND "max_weight_lb" > 0 AND "price_cents" > 0);
 
--- One card per customer and currency on any day. NULL is never equal to NULL, so
--- the default cards need a stand-in id to be compared with each other.
+-- One card per customer and currency on any day, not counting withdrawn ones. NULL is
+-- never equal to NULL, so the default cards need a stand-in id to be compared with
+-- each other.
 ALTER TABLE "rate_cards" ADD CONSTRAINT "rate_cards_no_overlap" EXCLUDE USING gist (
   (COALESCE("customer_id", '00000000-0000-0000-0000-000000000000'::uuid)) WITH =,
   "currency" WITH =,
   daterange("valid_from", "valid_to", '[]') WITH &&
-);
+) WHERE ("withdrawn_at" IS NULL);

@@ -1,4 +1,3 @@
-import type { RateCardLineInput } from '@haulboard/contracts';
 import type { Prisma, RateCard, RateCardLine, ServiceLevel } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
@@ -78,7 +77,15 @@ export class RateCardsRepository {
       select: { id: true },
     });
     if (!card) return null;
-    await this.addLines(card.id, dto.lines, tx);
+    await tx.rateCardLine.createMany({
+      data: dto.lines.map(({ serviceLevel, zone, maxWeightLb, priceCents }) => ({
+        rateCardId: card.id,
+        serviceLevel,
+        zone,
+        maxWeightLb,
+        priceCents,
+      })),
+    });
     return card.id;
   }
 
@@ -87,6 +94,7 @@ export class RateCardsRepository {
       where: {
         customerId: dto.customerId,
         currency: dto.currency,
+        withdrawnAt: null,
         validFrom: dto.validTo === null ? undefined : { lte: dto.validTo },
         OR: [{ validTo: null }, { validTo: { gte: dto.validFrom } }],
       },
@@ -100,32 +108,19 @@ export class RateCardsRepository {
     return tx.rateCard.findUnique({ where: { id } });
   }
 
-  async replaceLines(id: string, lines: RateCardLineInput[], tx: Tx): Promise<void> {
-    await tx.rateCardLine.deleteMany({ where: { rateCardId: id } });
-    await this.addLines(id, lines, tx);
-    await tx.rateCard.update({ where: { id }, data: { updatedAt: new Date() } });
+  async markWithdrawn(id: string, tx: Tx): Promise<void> {
+    await tx.rateCard.update({ where: { id }, data: { withdrawnAt: new Date() } });
   }
 
   async setLastDay(id: string, validTo: Date, tx: Tx): Promise<void> {
     await tx.rateCard.update({ where: { id }, data: { validTo } });
-  }
-
-  private async addLines(id: string, lines: RateCardLineInput[], tx: Tx): Promise<void> {
-    await tx.rateCardLine.createMany({
-      data: lines.map(({ serviceLevel, zone, maxWeightLb, priceCents }) => ({
-        rateCardId: id,
-        serviceLevel,
-        zone,
-        maxWeightLb,
-        priceCents,
-      })),
-    });
   }
 }
 
 /** Sits under `AND`, so that it can be spread next to a filter with an `OR` of its own. */
 function validOn(day: Date): Prisma.RateCardWhereInput {
   return {
+    withdrawnAt: null,
     validFrom: { lte: day },
     AND: [{ OR: [{ validTo: null }, { validTo: { gte: day } }] }],
   };

@@ -59,6 +59,7 @@ describe('rate cards', () => {
       validFrom: day(0),
       validTo: day(30),
       fuelSurchargeBps: 0,
+      withdrawnAt: null,
       lines: [lines[1], lines[0]],
     });
 
@@ -77,6 +78,8 @@ describe('rate cards', () => {
       await client.get('/api/billing/rate-cards').expect(403);
       await client.get(`/api/billing/rate-cards/${id}`).expect(403);
       await client.post('/api/billing/rate-cards', card(customer.id)).expect(403);
+      await client.post(`/api/billing/rate-cards/${id}/end`, { validTo: day(1) }).expect(403);
+      await client.post(`/api/billing/rate-cards/${id}/withdraw`).expect(403);
       await client.post('/api/billing/price-check', {}).expect(403);
     }
   });
@@ -174,21 +177,38 @@ describe('rate cards', () => {
     expect(res.body.error.code).toBe('no_rate');
   });
 
-  it('changes the prices of a card only before it starts', async () => {
+  it('takes back a card with a mistake in it, and lets the right one take its days', async () => {
     const customer = await t.createCustomer();
-    const current = await create(card(customer.id, { validTo: day(4) }));
-    const next = await create(card(customer.id, { validFrom: day(5) }));
-    const lines = [{ serviceLevel: 'express', zone: 1, maxWeightLb: 20, priceCents: 700 }];
+    const wrong = await create(card(customer.id, { validFrom: day(5), fuelSurchargeBps: 125 }));
+    const withdraw = (id: string) => billing.post(`/api/billing/rate-cards/${id}/withdraw`);
 
-    const changed = await billing
-      .put(`/api/billing/rate-cards/${next.id}/lines`, { lines })
-      .expect(200);
-    expect(changed.body.lines).toEqual(lines);
+    const withdrawn = await withdraw(wrong.id).expect(200);
+    expect(withdrawn.body.withdrawnAt).not.toBeNull();
+    // A quote for that day may refer to the card, so its prices can still be read.
+    expect(withdrawn.body.lines).toEqual(wrong.lines);
+    expect(
+      await t.prisma.auditLog.count({
+        where: { entityId: wrong.id, action: 'rate_card.withdrawn', actorId: billing.userId },
+      }),
+    ).toBe(1);
 
-    const refused = await billing
-      .put(`/api/billing/rate-cards/${current.id}/lines`, { lines })
-      .expect(409);
-    expect(refused.body.error.code).toBe('rate_card_started');
+    const right = await create(card(customer.id, { validFrom: day(5), fuelSurchargeBps: 1250 }));
+    const price = await priceCheck(customer.id, { shipDate: day(5) }).expect(200);
+    expect(price.body).toMatchObject({ rateCardId: right.id, fuelCents: 125 });
+    const active = await billing.get(
+      `/api/billing/rate-cards?customerId=${customer.id}&activeOn=${day(5)}`,
+    );
+    expect(active.body.items.map((item: RateCardDetail) => item.id)).toEqual([right.id]);
+
+    expect((await withdraw(wrong.id).expect(409)).body.error.code).toBe('rate_card_withdrawn');
+    await billing.post(`/api/billing/rate-cards/${wrong.id}/end`, { validTo: day(6) }).expect(409);
+  });
+
+  it('does not take back a card that has started', async () => {
+    const customer = await t.createCustomer();
+    const { id } = await create(card(customer.id));
+    const res = await billing.post(`/api/billing/rate-cards/${id}/withdraw`).expect(409);
+    expect(res.body.error.code).toBe('rate_card_started');
   });
 
   it('ends a card, and only ever earlier', async () => {
@@ -214,12 +234,14 @@ describe('rate cards', () => {
     ]);
     const backwards = await send(card(customer.id, { validTo: day(-1) }));
     expect(backwards.body.error.details[0].path).toBe('validTo');
+    const past = await send(card(customer.id, { validFrom: day(-1) }));
+    expect(past.body.error.details[0].path).toBe('validFrom');
     const unknown = await send(card('7d9f7c1e-0000-4000-8000-000000000000'));
     expect(unknown.body.error.details[0].path).toBe('customerId');
-    const { customerId: _omitted, ...withoutCustomer } = card(customer.id);
+    const { customerId: _customer, ...withoutCustomer } = card(customer.id);
     await send(withoutCustomer);
+    const { currency: _currency, ...withoutCurrency } = card(customer.id);
+    await send(withoutCurrency);
     await billing.get('/api/billing/rate-cards/not-an-id').expect(404);
   });
 });
-    const { currency: _currency, ...withoutCurrency } = card(customer.id);
-    await send(withoutCurrency);
