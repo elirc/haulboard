@@ -19,6 +19,6 @@ import { UsersService } from './users.service';
     UsersService,
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
-  exports: [SessionsService, UserDirectoryService, UsersService],
+  exports: [SessionsService, UserDirectoryService],
 })
 export class IdentityModule {}

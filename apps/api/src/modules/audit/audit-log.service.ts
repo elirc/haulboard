@@ -6,15 +6,15 @@ import { scopeToTenant } from '../../platform/auth/tenant';
 import { InvalidInputError } from '../../platform/http/errors';
 import { afterBigintCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService } from '../../platform/prisma/prisma.service';
-import { UsersService } from '../identity/users.service';
+import { UserDirectoryService } from '../identity/user-directory.service';
 
-type Names = Awaited<ReturnType<UsersService['findNames']>>;
+type Names = Awaited<ReturnType<UserDirectoryService['findNames']>>;
 
 @Injectable()
 export class AuditLogService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly users: UsersService,
+    private readonly users: UserDirectoryService,
   ) {}
 
   async list(auth: AuthContext, query: AuditQuery): Promise<Page<AuditLogEntry>> {
