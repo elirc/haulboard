@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addressSchema, pageQuerySchema, type Address } from './common';
+import { addressSchema, pageQuerySchema, searchSchema, type Address } from './common';
 
 /** What people read on labels and shelves: `CHI1`, `A-01-3`. Stored in upper case. */
 const locationCode = z
@@ -68,7 +68,7 @@ export const listSkusQuerySchema = pageQuerySchema.extend({
   /** For staff. */
   customerId: z.uuid().optional(),
   /** Part of the code or the name. */
-  q: z.string().trim().max(100).optional(),
+  q: searchSchema,
 });
 export type ListSkusQuery = z.infer<typeof listSkusQuerySchema>;
 

@@ -133,6 +133,15 @@ describe('warehouses over HTTP', () => {
       expect(codes).toEqual([`${word}-3`, `${word}-2`, `${word}-1`]);
       expect(second.body.nextCursor).toBeNull();
     });
+
+    it('takes an underscore in the search literally', async () => {
+      const word = uniqueCode('MUG');
+      for (const code of [`${word}_1`, `${word}X1`]) {
+        await customerUser.post('/api/skus', { code, name: 'Mug' }).expect(201);
+      }
+      const { body } = await customerUser.get(`/api/skus?q=${word}_1`).expect(200);
+      expect(body.items.map((sku: Sku) => sku.code)).toEqual([`${word}_1`]);
+    });
   });
 
   describe('stock', () => {
