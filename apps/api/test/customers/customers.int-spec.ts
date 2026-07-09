@@ -25,9 +25,9 @@ describe('customers', () => {
   });
   afterAll(() => t.close());
 
-  const auditRows = async (id: string) => {
+  const auditRows = async (id: string, entityType = 'customer') => {
     const rows = await t.prisma.auditLog.findMany({
-      where: { entityType: 'customer', entityId: id },
+      where: { entityType, entityId: id },
       orderBy: { id: 'asc' },
     });
     return rows.map(({ action, actorId, details }) => ({ action, actorId, details }));
@@ -175,6 +175,36 @@ describe('customers', () => {
       await client.post(`${url}/archive`).expect(404);
       const row = await t.prisma.customerAddress.findUniqueOrThrow({ where: { id: main.id } });
       expect(row.archivedAt).not.toBeNull();
+
+      const rows = await auditRows(main.id, 'customer_address');
+      expect(new Set(rows.map(({ actorId }) => actorId))).toEqual(new Set([client.userId]));
+      expect(rows).toMatchObject([
+        { action: 'address.created', details: { label: 'Main warehouse' } },
+        {
+          action: 'address.replaced',
+          details: {
+            label: 'Main',
+            previous: { ...address(), label: 'Main warehouse', line2: null },
+          },
+        },
+        {
+          action: 'address.replaced',
+          details: { label: 'Main', previous: { ...address(), label: 'Main', line2: 'Dock 4' } },
+        },
+        { action: 'address.archived', details: { label: 'Main' } },
+      ]);
+    });
+
+    it('remembers every address when two changes come at once', async () => {
+      const { id } = await save(customer, fernwood.id, 'Old');
+      const url = `/api/customers/${fernwood.id}/addresses/${id}`;
+      await Promise.all(
+        ['First', 'Second'].map((label) => customer.put(url, { label, ...address() }).expect(200)),
+      );
+      const [, one, two] = await auditRows(id, 'customer_address');
+      const { label } = one!.details as { label: string };
+      expect(one!.details).toMatchObject({ previous: { label: 'Old' } });
+      expect(two!.details).toMatchObject({ previous: { label } });
     });
 
     it('belong to one customer', async () => {

@@ -63,7 +63,7 @@ export class CustomersService {
     }
   }
 
-  /** Stops new shipments. What is already moving goes on, and people can still sign in. */
+  /** Stops new business, see `requireActive`. What is booked goes on, and people can sign in. */
   suspend(auth: AuthContext, id: string, reason: string): Promise<CustomerView> {
     return this.changeStatus(auth, id, { from: 'active', to: 'suspended', reason });
   }
@@ -84,7 +84,10 @@ export class CustomersService {
     return new Map(customers.map((customer) => [customer.id, customer]));
   }
 
-  /** The account for new business. Refuses one that is unknown, suspended or closed. */
+  /**
+   * The account for new business: creating a shipment, and booking one that was created
+   * before. Refuses an account that is unknown, suspended or closed.
+   */
   async requireActive(id: string, tx?: Tx): Promise<Customer> {
     const customer = await (tx ?? this.prisma.client).customer.findUnique({ where: { id } });
     if (!customer) throw new InvalidInputError('This customer account does not exist');
