@@ -1,3 +1,5 @@
+import type { ServiceLevel } from '@haulboard/contracts';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type {
   CarrierAdapter,
@@ -17,6 +19,11 @@ import {
   type HttpAnswer,
 } from '../http/carrier-http-client';
 import { pronghornEventSchema, toCarrierEvent } from './pronghorn.events';
+
+const SERVICE_LEVELS: ReadonlyMap<string, ServiceLevel> = new Map<string, ServiceLevel>([
+  ['GROUND', 'standard'],
+  ['EXPRESS', 'express'],
+]);
 
 const ratesAnswer = z.object({
   quotes: z.array(
@@ -71,6 +78,7 @@ export interface PronghornOptions {
 export class PronghornAdapter implements CarrierAdapter {
   readonly carrierId = 'pronghorn';
   private readonly http: CarrierHttpClient;
+  private readonly logger = new Logger(PronghornAdapter.name);
 
   constructor(
     { baseUrl, apiKey }: PronghornOptions,
@@ -92,10 +100,14 @@ export class PronghornAdapter implements CarrierAdapter {
       canRepeat: true, // a read, although it is a POST
       interactive: true,
       read: (answer) =>
-        readJson(answer, ratesAnswer).quotes.map(({ transitDays, ...quote }) => ({
-          ...quote,
-          transitHours: transitDays * 24,
-        })),
+        readJson(answer, ratesAnswer).quotes.flatMap(({ transitDays, ...quote }) => {
+          const serviceLevel = SERVICE_LEVELS.get(quote.service);
+          if (!serviceLevel) {
+            this.logger.warn(`Pronghorn offers ${quote.service}, which we do not know`);
+            return [];
+          }
+          return [{ ...quote, serviceLevel, transitHours: transitDays * 24 }];
+        }),
     });
   }
 

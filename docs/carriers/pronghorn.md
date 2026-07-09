@@ -26,6 +26,8 @@ REST and JSON. Base URL `http://localhost:4701/v2`. Every request needs
 }
 ```
 
+We sell `GROUND` as `standard` and `EXPRESS` as `express`.
+
 ## Shipments and labels
 
 `POST /v2/shipments` with an `Idempotency-Key` header. The body is the rate request

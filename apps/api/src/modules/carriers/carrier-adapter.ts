@@ -1,4 +1,4 @@
-import type { Address, ParcelInput, ShipmentStatus } from '@haulboard/contracts';
+import type { Address, ParcelInput, ServiceLevel, ShipmentStatus } from '@haulboard/contracts';
 
 /** What carriers want to know about an address. A whole `Address` fits. */
 export type CarrierAddress = Pick<Address, 'postalCode' | 'country'>;
@@ -12,6 +12,8 @@ export interface RateRequest {
 export interface CarrierRate {
   /** The carrier's name for the service. Pass it back to `createLabel` as it is. */
   service: string;
+  /** What we sell this service as. Our price depends on it. */
+  serviceLevel: ServiceLevel;
   /** What the carrier charges us, before our margin. */
   amountCents: number;
   currency: string;
@@ -61,7 +63,10 @@ export interface CarrierEvent {
 export interface CarrierAdapter {
   readonly carrierId: string;
 
-  /** An empty list means that the carrier does not serve this route. */
+  /**
+   * An empty list means that the carrier does not serve this route. Services that we have
+   * no service level for are left out, because we could not price them.
+   */
   getRates(request: RateRequest): Promise<CarrierRate[]>;
 
   /**
