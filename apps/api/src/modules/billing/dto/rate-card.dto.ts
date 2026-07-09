@@ -12,6 +12,7 @@ export class RateCardSummaryDto implements RateCardSummary {
   validFrom!: string;
   validTo!: string | null;
   fuelSurchargeBps!: number;
+  withdrawnAt!: string | null;
   createdAt!: string;
 
   static fromRow(row: RateCard): RateCardSummaryDto {
@@ -42,6 +43,7 @@ function fill<T extends RateCardSummaryDto>(dto: T, row: RateCard): T {
   dto.validFrom = formatDay(row.validFrom);
   dto.validTo = row.validTo === null ? null : formatDay(row.validTo);
   dto.fuelSurchargeBps = row.fuelSurchargeBps;
+  dto.withdrawnAt = row.withdrawnAt?.toISOString() ?? null;
   dto.createdAt = row.createdAt.toISOString();
   return dto;
 }

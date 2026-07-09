@@ -75,9 +75,6 @@ export const createRateCardSchema = z
   });
 export type CreateRateCardInput = z.input<typeof createRateCardSchema>;
 
-export const replaceRateCardLinesSchema = z.object({ lines });
-export type ReplaceRateCardLinesInput = z.infer<typeof replaceRateCardLinesSchema>;
-
 export const endRateCardSchema = z.object({ validTo: day });
 export type EndRateCardInput = z.infer<typeof endRateCardSchema>;
 
@@ -89,6 +86,8 @@ export interface RateCardSummary {
   validFrom: string;
   validTo: string | null;
   fuelSurchargeBps: number;
+  /** No price comes from a withdrawn card. */
+  withdrawnAt: string | null;
   createdAt: string;
 }
 

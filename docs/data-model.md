@@ -143,7 +143,11 @@ of the same customer and currency from covering the same day. Each
 `rate_card_lines` row is a price per parcel for a service level, a zone (1 to 8) and
 a weight band. Bands are in whole pounds, not grams, because that is the unit we bill
 in. A line holds only the top of its band, so bands cannot overlap or leave a gap.
-Prices are frozen once a card starts; new prices need a new card.
+A saved card never changes, because quotes refer to it. It can only end sooner.
+A card with a mistake in it can be withdrawn until the day before it starts: the row
+stays, no price comes from it, and its days are free for the right card. From its first
+day on, a card counts. So let new prices start tomorrow or later, or a mistake stays
+until midnight UTC.
 
 A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
 `storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An

@@ -1,9 +1,9 @@
 import type { OffsetPage, PriceBreakdown } from '@haulboard/contracts';
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { Auth, Roles } from '../../platform/auth/decorators';
 import { IdPipe } from '../../platform/http/id.pipe';
-import { CreateRateCardDto, ReplaceLinesDto } from './dto/create-rate-card.dto';
+import { CreateRateCardDto } from './dto/create-rate-card.dto';
 import { EndRateCardDto } from './dto/end-rate-card.dto';
 import { ListRateCardsDto } from './dto/list-rate-cards.dto';
 import { PriceCheckDto } from './dto/price-check.dto';
@@ -35,13 +35,14 @@ export class RateCardsController {
     return this.rateCards.create(auth, CreateRateCardDto.fromBody(body));
   }
 
-  @Put('rate-cards/:id/lines')
-  replaceLines(
+  /** Takes back a card that has not started yet, so that the right one can take its place. */
+  @Post('rate-cards/:id/withdraw')
+  @HttpCode(200)
+  withdraw(
     @Auth() auth: AuthContext,
     @Param('id', new IdPipe('Rate card')) id: string,
-    @Body() body: unknown,
   ): Promise<RateCardDetailDto> {
-    return this.rateCards.replaceLines(auth, id, ReplaceLinesDto.fromBody(body));
+    return this.rateCards.withdraw(auth, id);
   }
 
   @Post('rate-cards/:id/end')
