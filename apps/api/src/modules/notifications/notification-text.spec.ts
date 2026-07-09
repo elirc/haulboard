@@ -28,7 +28,7 @@ const statusChanged = (to: ShipmentStatus) =>
 describe('notificationText', () => {
   it('describes the steps on the way', () => {
     expect(notificationText(statusChanged('out_for_delivery'))).toEqual({
-      title: 'SHP-00000007 is out for delivery',
+      title: 'SHP-00000007 went out for delivery',
       body: null,
       occurredAt: '2026-07-14T13:05:00.000Z',
     });
@@ -53,7 +53,7 @@ describe('notificationText', () => {
     expect(text?.occurredAt).toBe('2026-07-14T09:30:00.000Z');
   });
 
-  it('passes on why a shipment needs attention', () => {
+  it('passes on what went wrong', () => {
     const text = notificationText(
       event('shipment.exception', {
         reference: 'SHP-00000007',
@@ -62,7 +62,7 @@ describe('notificationText', () => {
       }),
     );
     expect(text).toEqual({
-      title: 'SHP-00000007 needs attention',
+      title: 'SHP-00000007 ran into a problem',
       body: 'Nobody at the address',
       occurredAt: RECORDED_AT,
     });
