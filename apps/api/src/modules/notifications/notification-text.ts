@@ -17,19 +17,20 @@ export interface NotificationText {
  */
 const STEPS: Partial<Record<ShipmentStatus, string>> = {
   picked_up: 'was picked up',
-  in_transit: 'is in transit',
-  out_for_delivery: 'is out for delivery',
+  in_transit: 'went into transit',
+  out_for_delivery: 'went out for delivery',
 };
 
 /**
- * What a notification says, or null when the event needs none. Times stay out of the
- * text: only the browser knows the reader's time zone.
+ * What a notification says, or null when the event needs none. The text is in the past
+ * tense, because events can arrive late and in any order: "is out for delivery" may not be
+ * true any more. Times stay out of it: only the browser knows the reader's time zone.
  */
 export function notificationText(event: NotificationEvent): NotificationText | null {
   const { reference } = event.payload;
   switch (event.type) {
     case 'shipment.booked':
-      return { title: `${reference} is booked`, body: null, occurredAt: event.occurredAt };
+      return { title: `${reference} was booked`, body: null, occurredAt: event.occurredAt };
     case 'shipment.status_changed': {
       const step = STEPS[event.payload.to];
       if (!step) return null;
@@ -43,7 +44,7 @@ export function notificationText(event: NotificationEvent): NotificationText | n
       };
     case 'shipment.exception':
       return {
-        title: `${reference} needs attention`,
+        title: `${reference} ran into a problem`,
         body: event.payload.reason,
         occurredAt: event.occurredAt,
       };

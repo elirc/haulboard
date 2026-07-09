@@ -77,6 +77,9 @@ The `notifications` consumer writes one in-app notification per person:
 | `shipment.exception` | users of the account, and every dispatcher | yes |
 | `shipment.cancelled` | users of the account | yes |
 
+Customers read the `reason` of an exception or a cancellation word for word, so it
+has to be a sentence and not a carrier code.
+
 People can change each of these for themselves. Disabled users get nothing. The
 table is `NOTIFICATION_RULES` in `packages/contracts/src/notifications.ts`. The
 consumer does not listen yet to the other events that the catalogue lists for it.
