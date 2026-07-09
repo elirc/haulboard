@@ -61,17 +61,6 @@ export class UsersService {
     return toSummary(user);
   }
 
-  /** Names and accounts of these users, by id. For modules that only stored an id. */
-  async findNames(
-    ids: string[],
-  ): Promise<Map<string, { name: string; customerId: string | null }>> {
-    const users = await this.prisma.client.user.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, name: true, customerId: true },
-    });
-    return new Map(users.map(({ id, ...user }) => [id, user]));
-  }
-
   async invite(auth: AuthContext, input: InviteUserInput): Promise<SetPasswordInvitation> {
     try {
       return await this.prisma.transaction(async (tx) => {
