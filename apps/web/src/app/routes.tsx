@@ -3,6 +3,7 @@ import { Loading } from '../components';
 import { HomePage } from '../features/home/HomePage';
 import { RequireRole } from '../session/RequireRole';
 import { RequireSession } from '../session/RequireSession';
+import { SetPasswordPage } from '../session/SetPasswordPage';
 import { SignInPage } from '../session/SignInPage';
 import { CrashPage } from './CrashPage';
 import { NotFoundPage } from './NotFoundPage';
@@ -16,6 +17,7 @@ export function createRoutes(sections: readonly Section[]): RouteObject[] {
       hydrateFallbackElement: <Loading />,
       children: [
         { path: 'sign-in', element: <SignInPage /> },
+        { path: 'set-password', element: <SetPasswordPage /> },
         {
           element: <RequireSession />,
           children: [
