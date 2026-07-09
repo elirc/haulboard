@@ -13,7 +13,7 @@ export interface CustomerRef {
 
 /** `GET /api/customers/:id`, and one row of the list. */
 export interface CustomerView extends CustomerRef {
-  /** Only an active customer can create shipments. */
+  /** Only an active customer can create and book shipments. */
   status: CustomerStatus;
   currency: string;
   billingEmail: string;
