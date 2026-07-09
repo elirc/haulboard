@@ -99,7 +99,11 @@ export class UsersService {
     });
   }
 
-  /** Signs the user out everywhere and leaves them no way back in. */
+  /**
+   * Signs the user out everywhere and ends the links they could come back with. A
+   * second login that an admin made for themselves and already used stays. The audit
+   * log shows it: `user.invited` by this actor.
+   */
   async disable(auth: AuthContext, id: string): Promise<UserSummary> {
     return this.prisma.transaction(async (tx) => {
       const { user, isLastAdmin } = await this.lock(tx, auth, id);
