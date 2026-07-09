@@ -44,10 +44,22 @@ describe('PronghornAdapter', () => {
     return t.prisma.carrierCall.findMany({ where: { correlationId }, orderBy: { id: 'asc' } });
   };
 
-  it('translates rates into cents and hours', async () => {
+  it('translates rates into our service levels, cents and hours', async () => {
     expect(await adapter().getRates(rateRequest)).toEqual([
-      { service: 'GROUND', amountCents: 1240, currency: 'USD', transitHours: 96 },
-      { service: 'EXPRESS', amountCents: 2890, currency: 'USD', transitHours: 24 },
+      {
+        service: 'GROUND',
+        serviceLevel: 'standard',
+        amountCents: 1240,
+        currency: 'USD',
+        transitHours: 96,
+      },
+      {
+        service: 'EXPRESS',
+        serviceLevel: 'express',
+        amountCents: 2890,
+        currency: 'USD',
+        transitHours: 24,
+      },
     ]);
   });
 

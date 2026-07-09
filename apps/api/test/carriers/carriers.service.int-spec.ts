@@ -13,6 +13,7 @@ const request = {
 };
 const rate: CarrierRate = {
   service: 'NEXT_DAY',
+  serviceLevel: 'express',
   amountCents: 990,
   currency: 'USD',
   transitHours: 24,
@@ -65,6 +66,7 @@ describe('CarriersService', () => {
       carrierId: 'pronghorn',
       carrierName: expect.any(String),
       service: 'GROUND',
+      serviceLevel: 'standard',
       amountCents: 1240,
       currency: 'USD',
       transitHours: 96,
