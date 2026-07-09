@@ -29,6 +29,7 @@ const parcel = (weightGrams: number, sideMm = 50) => ({
 
 const request = (overrides: Partial<PriceRequest> = {}): PriceRequest => ({
   customerId: 'acct-a',
+  currency: 'USD',
   serviceLevel: 'standard' as ServiceLevel,
   origin: { postalCode: '10001', country: 'US' },
   destination: { postalCode: '60601', country: 'US' },

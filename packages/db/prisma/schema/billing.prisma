@@ -4,7 +4,7 @@ model RateCard {
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   customerId       String?   @map("customer_id") @db.Uuid
   name             String
-  currency         String    @default("USD") @db.Char(3)
+  currency         String    @db.Char(3)
   /// First and last day, both included, in UTC. No last day means until further notice.
   validFrom        DateTime  @map("valid_from") @db.Date
   validTo          DateTime? @map("valid_to") @db.Date

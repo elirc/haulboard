@@ -6,7 +6,7 @@ CREATE TABLE "rate_cards" (
     "id" UUID NOT NULL DEFAULT gen_random_uuid(),
     "customer_id" UUID,
     "name" TEXT NOT NULL,
-    "currency" CHAR(3) NOT NULL DEFAULT 'USD',
+    "currency" CHAR(3) NOT NULL,
     "valid_from" DATE NOT NULL,
     "valid_to" DATE,
     "fuel_surcharge_bps" INTEGER NOT NULL DEFAULT 0,

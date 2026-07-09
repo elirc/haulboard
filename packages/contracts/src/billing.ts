@@ -59,7 +59,9 @@ export const createRateCardSchema = z
     /** Null makes it the default card. It has to be said, so that nobody does it by accident. */
     customerId: z.uuid().nullable(),
     name: z.string().trim().min(1).max(120),
-    currency: currency.default('USD'),
+    /** The customer's own currency. A card in another one never applies to them. */
+    currency,
+    /** Today at the earliest. */
     validFrom: day,
     /** Last day, included. Null means until further notice. */
     validTo: day.nullable().default(null),
@@ -98,7 +100,7 @@ const place = addressSchema.pick({ postalCode: true, country: true });
 
 export const priceCheckSchema = z.object({
   customerId: z.uuid(),
-  currency: currency.default('USD'),
+  currency,
   serviceLevel,
   origin: place,
   destination: place,
