@@ -26,6 +26,7 @@ describe('rate cards', () => {
   ): CreateRateCardInput => ({
     customerId,
     name: 'Test prices',
+    currency: 'USD',
     validFrom: day(0),
     lines: [{ serviceLevel: 'standard', zone: 5, maxWeightLb: 10, priceCents: 1000 }],
     ...overrides,
@@ -37,6 +38,7 @@ describe('rate cards', () => {
   const priceCheck = (customerId: string, overrides: object = {}) =>
     billing.post('/api/billing/price-check', {
       customerId,
+      currency: 'USD',
       serviceLevel: 'standard',
       origin: { postalCode: '10001', country: 'US' },
       destination: { postalCode: '60601', country: 'US' },
@@ -219,3 +221,5 @@ describe('rate cards', () => {
     await billing.get('/api/billing/rate-cards/not-an-id').expect(404);
   });
 });
+    const { currency: _currency, ...withoutCurrency } = card(customer.id);
+    await send(withoutCurrency);

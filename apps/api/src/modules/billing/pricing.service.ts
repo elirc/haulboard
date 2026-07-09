@@ -16,8 +16,8 @@ type Parcel = Pick<ParcelInput, 'weightGrams' | 'lengthMm' | 'widthMm' | 'height
 
 export interface PriceRequest {
   customerId: string;
-  /** The customer's currency. "USD" when left out. Nothing is converted. */
-  currency?: string;
+  /** The customer's currency. Nothing is converted. */
+  currency: string;
   serviceLevel: ServiceLevel;
   origin: Place;
   destination: Place;
@@ -47,7 +47,7 @@ export class PricingService {
    * @throws InvalidInputError (422 `invalid_input`) for a bad ZIP code or no parcels
    */
   async price(request: PriceRequest): Promise<PriceBreakdown> {
-    const { customerId, currency = 'USD', serviceLevel, parcels } = request;
+    const { customerId, currency, serviceLevel, parcels } = request;
     if (parcels.length === 0) throw new InvalidInputError('Add at least one parcel');
     const from = zipCode(request.origin, 'origin');
     const to = zipCode(request.destination, 'destination');

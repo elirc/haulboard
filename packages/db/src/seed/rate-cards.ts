@@ -26,6 +26,7 @@ export async function seedDefaultRateCard(prisma: PrismaClient): Promise<void> {
   await prisma.rateCard.create({
     data: {
       name: 'Standard prices 2026',
+      currency: 'USD',
       validFrom: new Date('2026-01-01T00:00:00Z'),
       fuelSurchargeBps: 1250,
       lines: {
