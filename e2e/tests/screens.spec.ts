@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { picture, signIn } from './support';
+import { PASSWORD, picture, signIn } from './support';
 
 const FERNWOOD = 'ops@fernwood.example';
 
@@ -146,15 +146,51 @@ test('a driver gets the simple view', async ({ page }) => {
   await picture(page, 'home-driver');
 });
 
-test('somebody with an invitation chooses a password', async ({ page }) => {
-  await page.goto('/set-password#token=not-a-real-token');
-  await page.getByLabel('New password').fill('a long password');
-  await page.getByLabel('Repeat the password').fill('another password');
-  await page.getByRole('button', { name: 'Set password' }).click();
-  await expect(page.getByText('The two passwords are not the same')).toBeVisible();
-  await picture(page, 'set-password');
-
+test('somebody with an invitation chooses a password', async ({ page, baseURL }) => {
   await page.goto('/set-password');
   await expect(page.getByText('This link is not complete')).toBeVisible();
   await picture(page, 'set-password-no-token');
+
+  // The admin tries the link in the browser where they are signed in themselves.
+  const headers = { origin: new URL(baseURL!).origin };
+  await page.request.post('/api/auth/login', {
+    headers,
+    data: { email: 'admin@haulboard.example', password: PASSWORD },
+  });
+  const email = `dispatch-${Date.now()}@haulboard.example`;
+  const invited = await page.request.post('/api/users', {
+    headers,
+    data: { email, name: 'Nico New', role: 'dispatcher' },
+  });
+  expect(invited.status(), await invited.text()).toBe(201);
+  const { setPasswordUrl } = (await invited.json()) as { setPasswordUrl: string };
+
+  await page.goto(setPasswordUrl);
+  const password = page.getByLabel('New password');
+  const repeated = page.getByLabel('Repeat the password');
+  const send = page.getByRole('button', { name: 'Set password' });
+  await password.fill('a long password');
+  await repeated.fill('another password');
+  await send.click();
+  await expect(page.getByText('The two passwords are not the same')).toBeVisible();
+  await picture(page, 'set-password');
+
+  await repeated.fill('a long password');
+  await send.click();
+  await expect(page.getByRole('heading', { name: 'Your password is set' })).toBeVisible();
+  await picture(page, 'set-password-done');
+
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('a long password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Signed in as Nico New')).toBeVisible();
+
+  // The link works once.
+  await page.goto(setPasswordUrl);
+  await password.fill('a third password');
+  await repeated.fill('a third password');
+  await send.click();
+  await expect(page.getByRole('alert')).toContainText('was used before');
+  await picture(page, 'set-password-dead-link');
 });

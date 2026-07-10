@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /** Every account of the development seed has this password. */
-const PASSWORD = 'haulboard-dev';
+export const PASSWORD = 'haulboard-dev';
 
 export async function signIn(page: Page, email: string, path = '/') {
   await page.goto(path);
