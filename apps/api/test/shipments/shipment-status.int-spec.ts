@@ -180,8 +180,21 @@ describe('ShipmentStatusService', () => {
     const shipment = await load(id);
     expect(shipment).toMatchObject({ status: 'exception', deliveredAt: null });
     expect(shipment.legs[0]!.status).toBe('exception');
-    const audit = await t.prisma.auditLog.findFirstOrThrow({ where: { entityId: id } });
-    expect(audit).toMatchObject({ action: 'shipment.reopened', actorId: dispatcher.actorId });
+    // The delivery is a report and no decision, so it is only in the history.
+    const audit = await t.prisma.auditLog.findMany({
+      where: { entityId: id },
+      orderBy: { id: 'asc' },
+    });
+    expect(audit).toMatchObject([
+      { action: 'shipment.booked', actorType: 'system', actorId: 'test' },
+      {
+        action: 'shipment.reopened',
+        actorType: 'user',
+        actorId: dispatcher.actorId,
+        customerId,
+        details: { reference: shipment.reference, from: 'delivered', reason: 'Wrong address' },
+      },
+    ]);
   });
 
   it('keeps a shipment reopened when the old delivery is reported again', async () => {
