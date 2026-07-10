@@ -197,7 +197,7 @@ The `housekeeping` job runs once a day and deletes in batches:
 | Rows | When | Why then |
 | --- | --- | --- |
 | `outbox_events` | 7 days after they were relayed, never before | Consumers have their own copy. A week is for looking into a problem |
-| `processed_events` | after 30 days | Without its marker, an event could be handled twice. Failed jobs can be started again for 7 days |
+| `processed_events` | after 30 days | Without its marker, an event could be handled twice. Repeats come within hours, except when somebody starts an old failed job again |
 | `sessions`, `password_tokens` | when they have expired | They no longer work |
 
 A module registers its own tables with `Housekeeping`. If a run fails, the next one
