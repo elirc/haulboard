@@ -147,10 +147,13 @@ describe('CarrierHttpClient', () => {
       expect(requests).toHaveLength(2);
     });
 
-    it('remembers that an earlier try may have worked', async () => {
-      replies = [silence, answer(429, {}, { 'Retry-After': '60' })];
+    it.each([
+      ['a rate limit', answer(429, {}, { 'Retry-After': '60' }), CarrierRateLimited],
+      ['a refusal', answer(422), CarrierRejected],
+    ])('remembers after %s that an earlier try may have worked', async (_name, reply, type) => {
+      replies = [silence, reply];
       const error = await failure(client().call({ ...write, canRepeat: true }));
-      expect(error).toBeInstanceOf(CarrierRateLimited);
+      expect(error).toBeInstanceOf(type);
       expect(error.mayHaveWorked).toBe(true);
     });
 
