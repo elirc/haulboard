@@ -49,6 +49,7 @@ export function CustomersPage() {
         <TextField
           label="Name or code"
           type="search"
+          maxLength={100}
           value={filters.draft.q}
           onChange={(event) => filters.setDraft({ q: event.target.value })}
         />

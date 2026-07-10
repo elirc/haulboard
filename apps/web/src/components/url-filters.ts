@@ -35,10 +35,12 @@ export function useUrlFilters<K extends string>(names: readonly K[]): UrlFilters
     setDraft(read());
   }
 
-  const show = (values: Partial<Record<K, string>>) => {
+  const show = (values: Record<K, string>) => {
+    // At once, and not only when the router has the new address.
+    setDraft(values);
     const next = new URLSearchParams();
     for (const name of names) {
-      const value = values[name]?.trim();
+      const value = values[name].trim();
       if (value) next.set(name, value);
     }
     // One entry in the history for the list, however often people change the filters.
@@ -50,11 +52,7 @@ export function useUrlFilters<K extends string>(names: readonly K[]): UrlFilters
     draft,
     setDraft: (changes) => setDraft((current) => ({ ...current, ...changes })),
     apply: (changes) => show({ ...draft, ...changes }),
-    clear: () => {
-      // Also for text that was typed and never applied.
-      setDraft(Object.fromEntries(names.map((name) => [name, ''])) as Record<K, string>);
-      show({});
-    },
+    clear: () => show(Object.fromEntries(names.map((name) => [name, ''])) as Record<K, string>),
     isActive: names.some((name) => params.has(name)),
   };
 }
