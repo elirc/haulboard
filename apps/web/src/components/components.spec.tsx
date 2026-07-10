@@ -1,6 +1,6 @@
 import { SHIPMENT_STATUSES, type Page } from '@haulboard/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type FormEvent } from 'react';
 import { failure, fakeApi } from '../../test/fake-api';
@@ -83,6 +83,26 @@ describe('Dialog', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('stays while it is busy', async () => {
+    const onClose = jest.fn();
+    render(
+      <Dialog title="Cancel this shipment?" closeLabel="Keep it" busy onClose={onClose}>
+        The carrier will be told.
+      </Dialog>,
+    );
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+    const escapeKey = new Event('cancel', { cancelable: true });
+    fireEvent(dialog, escapeKey);
+    expect(escapeKey.defaultPrevented).toBe(true);
+
+    dialog.close();
+    fireEvent(dialog, new Event('close'));
+    expect(dialog).toHaveAttribute('open');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

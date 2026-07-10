@@ -123,6 +123,27 @@ describe('saved addresses, for the customer', () => {
     });
   });
 
+  it('shows whether an address was saved when the answer got lost', async () => {
+    const auth = fakeAuth(person('customer'));
+    const path = '/api/customers/customer-1';
+    let addresses: SavedAddress[] = [warehouse];
+    fakeApi({
+      ...auth.routes,
+      [`GET ${path}`]: () => ({ body: customer }),
+      [`GET ${path}/addresses`]: () => ({ body: { items: addresses, nextCursor: null } }),
+      [`PUT ${path}/addresses/address-1`]: () => {
+        addresses = [{ ...warehouse, line1: '9 New Street' }];
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const { user } = renderApp({ path: '/account', sections });
+    await user.click(await screen.findByRole('button', { name: 'Edit Main warehouse' }));
+    await user.click(screen.getByRole('button', { name: 'Save address' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByText('9 New Street')).toBeInTheDocument();
+  });
+
   it('removes a line when it is cleared while editing', async () => {
     const state = fakeCustomer('customer');
     const { user } = renderApp({ path: '/account', sections });
