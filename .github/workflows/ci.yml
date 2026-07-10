@@ -68,6 +68,17 @@ jobs:
         run: docker compose up --build --detach --wait --wait-timeout 240
       - name: Smoke test
         run: ./scripts/smoke.sh
+      - uses: ./.github/actions/setup
+      - name: Click through the web app
+        run: pnpm --filter @haulboard/e2e run e2e
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Show logs when something failed
         if: failure()
         run: docker compose ps --all; docker compose logs --tail 200
