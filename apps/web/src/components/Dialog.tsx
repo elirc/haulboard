@@ -9,6 +9,8 @@ interface DialogProps {
   action?: ReactNode;
   /** Text of the button that closes the dialog. */
   closeLabel?: string;
+  /** Work is under way: the dialog stays open, so that people see how it ends. */
+  busy?: boolean;
   /** Called for the close button and for Escape. Stop rendering the dialog here. */
   onClose: () => void;
 }
@@ -21,7 +23,14 @@ interface DialogProps {
  *
  * The browser keeps the focus inside and gives it back when the dialog closes.
  */
-export function Dialog({ title, children, action, closeLabel = 'Cancel', onClose }: DialogProps) {
+export function Dialog({
+  title,
+  children,
+  action,
+  closeLabel = 'Cancel',
+  busy = false,
+  onClose,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -38,10 +47,16 @@ export function Dialog({ title, children, action, closeLabel = 'Cancel', onClose
       ref={ref}
       className={styles.dialog}
       aria-labelledby={titleId}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
       // Escape closes the element first and reports it here. React's own clean-up does
       // too, but by then the dialog is gone, or open again in strict mode.
       onClose={(event) => {
-        if (!event.currentTarget.open) onClose();
+        if (event.currentTarget.open) return;
+        // Browsers let a second Escape through.
+        if (busy) event.currentTarget.showModal();
+        else onClose();
       }}
     >
       <h2 className={styles.title} id={titleId}>
@@ -49,7 +64,9 @@ export function Dialog({ title, children, action, closeLabel = 'Cancel', onClose
       </h2>
       <div className={styles.body}>{children}</div>
       <div className={styles.buttons}>
-        <Button onClick={onClose}>{closeLabel}</Button>
+        <Button disabled={busy} onClick={onClose}>
+          {closeLabel}
+        </Button>
         {action}
       </div>
     </dialog>

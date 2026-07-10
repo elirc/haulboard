@@ -14,17 +14,18 @@ export function ArchiveDialog({ path, address, onClose }: ArchiveDialogProps) {
   const toast = useToast();
   const archive = useMutation({
     mutationFn: () => api.post<void>(`${path}/${address.id}/archive`),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [path] });
+    onSuccess: () => {
       toast(`${address.label} is archived`);
       onClose();
     },
+    onSettled: () => void client.invalidateQueries({ queryKey: [path] }),
   });
 
   return (
     <Dialog
       title={`Archive ${address.label}?`}
       closeLabel="Keep it"
+      busy={archive.isPending}
       onClose={onClose}
       action={
         <Button variant="danger" busy={archive.isPending} onClick={() => archive.mutate()}>

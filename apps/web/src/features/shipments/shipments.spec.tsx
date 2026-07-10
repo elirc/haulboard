@@ -259,8 +259,10 @@ describe('cancelling', () => {
     const { user } = renderApp({ path: '/shipments/shipment-1', sections });
     await confirm(user, '');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('cannot be cancelled');
-    // The page behind the question is up to date again.
-    expect(await screen.findByText('Picked up')).toBeInTheDocument();
+    expect(await screen.findByText(/^Too late/)).toHaveTextContent('"Picked up" by now');
+    // Asking again could only fail again, so there is no button for it any more.
+    expect(screen.queryByRole('button', { name: 'Cancel shipment' })).not.toBeInTheDocument();
+    // The page behind the question is up to date as well.
+    expect(screen.getByText('Picked up')).toBeInTheDocument();
   });
 });

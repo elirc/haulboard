@@ -140,7 +140,10 @@ and a `defaultValue`, and the form is read when it is sent.
 - Let the browser check the simple things: `required`, `minLength`, `maxLength`, `type`.
 - The API checks everything again. Put `<FormError error={mutation.error} />` at the top
   and `fieldErrors(mutation.error).city` on the field.
-- Give the button `busy={mutation.isPending}`, so that nobody sends the form twice.
+- Give the button `busy={mutation.isPending}`, so that nobody sends the form twice. In a
+  dialog, give it to the `Dialog` as well, so that people see how it ends.
+- Reload what the form changes in `onSettled` and not in `onSuccess`. After a timeout,
+  people look at the list to see whether it was saved.
 
 ## Looking at the screens
 

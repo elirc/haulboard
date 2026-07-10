@@ -23,11 +23,12 @@ export function AddressDialog({ path, address, onClose }: AddressDialogProps) {
       address
         ? api.put<SavedAddress>(`${path}/${address.id}`, input)
         : api.post<SavedAddress>(path, input),
-    onSuccess: async (saved) => {
-      await client.invalidateQueries({ queryKey: [path] });
+    onSuccess: (saved) => {
       toast(`${saved.label} is saved`);
       onClose();
     },
+    // After an error too. When the answer got lost, people look here whether it was saved.
+    onSettled: () => void client.invalidateQueries({ queryKey: [path] }),
   });
   const errors = fieldErrors(save.error);
 
@@ -39,6 +40,7 @@ export function AddressDialog({ path, address, onClose }: AddressDialogProps) {
   return (
     <Dialog
       title={address ? `Edit ${address.label}` : 'Add an address'}
+      busy={save.isPending}
       onClose={onClose}
       action={
         <Button type="submit" form={formId} variant="primary" busy={save.isPending}>
