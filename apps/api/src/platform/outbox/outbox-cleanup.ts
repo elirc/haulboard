@@ -9,9 +9,14 @@ import { PrismaService } from '../prisma/prisma.service';
 const KEEP_PUBLISHED_MS = 7 * DAY_MS;
 
 /**
- * Without its marker, an event would be handled a second time. This has to be longer
- * than a job can live: a little over an hour of retries, and then 7 days in Redis,
- * where somebody can start it again.
+ * A marker is needed when the work was saved and the job comes again all the same: the
+ * worker stopped in between, or the relay sent the event twice. The repeats that happen
+ * by themselves come within hours.
+ *
+ * What is left is a person who starts a failed job again. Most of those did not save
+ * anything, so they have no marker either. But a worker can stop right after saving, and
+ * Redis can keep that job for longer than its 7 days. So look at failed jobs within the
+ * month.
  */
 const KEEP_PROCESSED_MS = 30 * DAY_MS;
 

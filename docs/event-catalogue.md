@@ -118,3 +118,4 @@ Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
 | `webhook-delivery` | events | Sends customer webhooks |
 | `messages` | notifications | Mock email and SMS |
 | `rollups` | repeatable job | Daily reporting figures |
+| `housekeeping` | repeatable job | Deletes old rows once a day. See [the data model](data-model.md#what-we-delete) |
