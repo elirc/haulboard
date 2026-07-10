@@ -21,6 +21,7 @@ origin in `WEB_ORIGIN`. Set `API_URL` to use an API somewhere else.
 | `src/session/`           | Sign-in, the current user, `RequireSession` and `RequireRole`        |
 | `src/api/`               | The `api` client, its errors, `useCursorList`                        |
 | `src/components/`        | Shared components                                                    |
+| `src/format.ts`          | How we write dates, weights, sizes and money                         |
 | `src/styles/`            | Design tokens and base styles                                        |
 | `test/`                  | `renderApp` and `fakeApi` for tests                                  |
 
@@ -79,6 +80,9 @@ features need the same thing, move it to `components/` or `api/`.
 
 3. Add `...shipmentSections` to `src/app/sections.ts`.
 
+A section about the person's own account or route gets `personal: true`, which hides it
+from admins.
+
 The link shows up for the roles you listed, and other roles get an explanation if
 they type the address. Admins see everything. This is a help for people, not
 protection: the API checks every request. For a page that fewer roles may open
@@ -92,6 +96,8 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 - Read with `useQuery` and `api.get`. Use the path and the filters as the query
   key: `['/api/shipments', id]`. Pass on the `signal`.
 - Read lists with `useCursorList`.
+- Keep the filters of a list in the address, with `useUrlFilters` and `FilterBar`. See
+  `src/features/customers/CustomersPage.tsx`.
 - Write with `useMutation` and `api.post`, then invalidate what changed:
   `queryClient.invalidateQueries({ queryKey: ['/api/shipments'] })`.
 - Every failure is a `RequestError` with `status`, `code`, `message` and
@@ -116,11 +122,39 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 | `ButtonLink`               | Goes to another page, but matters as much as a button                                                                                                 |
 | `StatusBadge`              | The status of a shipment or a leg                                                                                                                     |
 | `Badge`                    | The state of anything else: invoices, orders, webhook deliveries                                                                                      |
+| `Facts`                    | Names and values, such as the details of a shipment                                                                                                   |
+| `AddressLines`, `DateTime` | A whole address, a moment in the time zone of the device                                                                                              |
+| `FilterBar`                | The filters above a list, together with `useUrlFilters`                                                                                               |
+| `FormError`                | Why the API refused a form                                                                                                                            |
 | `Dialog`                   | A question or a short form before going on. Render it only while it is open                                                                           |
 | `useToast`                 | Confirms something that worked. An error goes next to what failed                                                                                     |
 | `Loading`                  | The first load of a page or a card                                                                                                                    |
 | `ErrorState`               | Something could not be loaded. Shows the request id                                                                                                   |
 | `EmptyState`               | No rows, or nothing to show yet. Say what to do next                                                                                                  |
+
+## Forms
+
+Copy `src/features/customers/AddressDialog.tsx`. Fields are uncontrolled, with a `name`
+and a `defaultValue`, and the form is read when it is sent.
+
+- Let the browser check the simple things: `required`, `minLength`, `maxLength`, `type`.
+- The API checks everything again. Put `<FormError error={mutation.error} />` at the top
+  and `fieldErrors(mutation.error).city` on the field.
+- Give the button `busy={mutation.isPending}`, so that nobody sends the form twice.
+
+## Looking at the screens
+
+`e2e/` clicks through the running app in your own Chrome, at the size of a laptop and of a
+phone, and keeps a picture of every screen:
+
+```bash
+docker compose up --build --detach --wait
+pnpm --filter @haulboard/e2e run e2e
+```
+
+The pictures are in `e2e/test-results/screens`. CI does the same for every pull request and
+keeps them as the artifact `screens`. When you build a page, add it to
+`e2e/tests/screens.spec.ts`.
 
 ## Styles
 
