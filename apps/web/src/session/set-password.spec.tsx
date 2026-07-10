@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { failure, fakeApi, unauthorized } from '../../test/fake-api';
+import { failure, fakeApi, fakeAuth, person } from '../../test/fake-api';
 import { renderApp } from '../../test/render-app';
 
 const PATH = '/set-password#token=one-time-token';
@@ -13,10 +13,10 @@ async function choose(user: UserEvent, password: string, repeat: string) {
 }
 
 describe('choosing a password', () => {
-  it('sends the token from the link and leads to sign-in', async () => {
+  it('sends the token, and leads to sign-in even when somebody else is signed in', async () => {
     let sent: unknown;
     fakeApi({
-      'GET /api/auth/me': unauthorized,
+      ...fakeAuth(person('admin')).routes,
       'POST /api/auth/set-password': ({ body }) => {
         sent = body;
         return { status: 204 };
@@ -25,7 +25,8 @@ describe('choosing a password', () => {
     const { user } = renderApp({ path: PATH });
     await choose(user, GOOD, GOOD);
 
-    await user.click(await screen.findByRole('link', { name: 'Sign in' }));
+    await screen.findByRole('heading', { name: 'Your password is set' });
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByLabelText('Email')).toBeInTheDocument();
     expect(sent).toEqual({ token: 'one-time-token', password: GOOD });
   });

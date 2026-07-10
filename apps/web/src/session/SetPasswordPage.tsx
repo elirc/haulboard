@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { fieldErrors } from '../api/errors';
-import { Button, ButtonLink, FormError, TextField } from '../components';
+import { Button, FormError, TextField } from '../components';
 import { EntryPage } from './EntryPage';
+import { useSignOut } from './session';
 import styles from './EntryPage.module.css';
 
 const TITLE = 'Choose a password';
@@ -16,6 +17,8 @@ const MIN_LENGTH = 12;
  */
 export function SetPasswordPage() {
   const token = new URLSearchParams(useLocation().hash.slice(1)).get('token');
+  const navigate = useNavigate();
+  const signOut = useSignOut();
   const [mismatch, setMismatch] = useState(false);
   const setPassword = useMutation({
     mutationFn: (input: { token: string; password: string }) =>
@@ -35,9 +38,18 @@ export function SetPasswordPage() {
     return (
       <EntryPage title="Your password is set">
         <p>From now on, sign in with your email and this password.</p>
-        <ButtonLink to="/sign-in" replace variant="primary">
+        <FormError error={signOut.error} />
+        <Button
+          variant="primary"
+          busy={signOut.isPending}
+          // Somebody else may be signed in on this device, such as the admin who made the
+          // link. Without this, we would lead people into that person's account.
+          onClick={() =>
+            signOut.mutate(undefined, { onSuccess: () => navigate('/sign-in', { replace: true }) })
+          }
+        >
           Sign in
-        </ButtonLink>
+        </Button>
       </EntryPage>
     );
   }
