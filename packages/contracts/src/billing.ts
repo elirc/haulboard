@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { addressSchema, MAX_PAGE_SIZE, parcelSchema } from './common';
+import { serviceLevelSchema } from './shipments';
 
-const serviceLevel = z.enum(['economy', 'standard', 'express', 'same_day']);
 const currency = z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code');
 /** A calendar day in UTC, "2026-07-01". */
 const day = z.iso.date().refine((value) => value >= '2000-01-01', 'Use a date after 2000');
@@ -31,7 +31,7 @@ export const rateCardQuerySchema = offsetPageQuerySchema.extend({
 export type RateCardQuery = z.infer<typeof rateCardQuerySchema>;
 
 export const rateCardLineSchema = z.object({
-  serviceLevel,
+  serviceLevel: serviceLevelSchema,
   zone: z.number().int().min(1).max(MAX_ZONE),
   /** Top of the weight band in whole pounds, included. */
   maxWeightLb: z.number().int().positive().max(100_000),
@@ -100,7 +100,7 @@ const place = addressSchema.pick({ postalCode: true, country: true });
 export const priceCheckSchema = z.object({
   customerId: z.uuid(),
   currency,
-  serviceLevel,
+  serviceLevel: serviceLevelSchema,
   origin: place,
   destination: place,
   parcels: z.array(parcelSchema).min(1).max(100),
