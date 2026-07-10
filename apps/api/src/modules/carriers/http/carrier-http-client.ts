@@ -121,10 +121,12 @@ export class CarrierHttpClient {
         this.assertCircuitClosed();
         return await this.circuit.run(() => this.send(call, url, attempt, timeoutMs), isOutage);
       } catch (error) {
-        if (!(error instanceof CarrierError) || !error.temporary) throw error;
-        // A try that surely did nothing does not settle what an earlier one did.
+        if (!(error instanceof CarrierError)) throw error;
+        // A try that surely did nothing does not settle what an earlier one did. That is
+        // true for a refusal as well.
         mayHaveWorked ||= error.mayHaveWorked;
         error.mayHaveWorked = mayHaveWorked;
+        if (!error.temporary) throw error;
 
         const waitMs = Math.max(backoffDelay(attempt, backoffMs), error.retryAfterMs ?? 0);
         const isSafe = call.canRepeat || !mayHaveWorked;
