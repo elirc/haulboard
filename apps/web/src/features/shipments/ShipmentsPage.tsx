@@ -6,6 +6,7 @@ import {
 } from '@haulboard/contracts';
 import { Link, useLocation } from 'react-router';
 import { useCursorList } from '../../api/cursor-list';
+import { fieldErrors } from '../../api/errors';
 import {
   DateTime,
   EmptyState,
@@ -49,6 +50,7 @@ export function ShipmentsPage() {
     createdTo: startOfDay(to, 1),
     customerId: customer,
   });
+  const errors = fieldErrors(list.error);
 
   return (
     <>
@@ -59,6 +61,7 @@ export function ShipmentsPage() {
         <TextField
           label="Reference"
           type="search"
+          maxLength={100}
           value={filters.draft.q}
           onChange={(event) => filters.setDraft({ q: event.target.value })}
         />
@@ -82,6 +85,7 @@ export function ShipmentsPage() {
           value={filters.draft.to}
           min={filters.draft.from || undefined}
           onChange={(event) => filters.setDraft({ to: event.target.value })}
+          error={errors.createdTo && 'Choose the same day or a later one'}
         />
       </FilterBar>
       {list.isPending && <Loading />}

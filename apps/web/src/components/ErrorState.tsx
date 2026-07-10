@@ -5,7 +5,7 @@ import styles from './Message.module.css';
 
 interface ErrorStateProps {
   error: unknown;
-  /** Offers "Try again". Leave it out when trying again cannot help. */
+  /** Offers "Try again", unless the API refused the request and would do so again. */
   onRetry?: () => unknown;
 }
 
@@ -20,7 +20,13 @@ export function ErrorState({ error, onRetry }: ErrorStateProps) {
           If you ask for help, mention <code>{requestId}</code>.
         </p>
       )}
-      {onRetry && <Button onClick={() => onRetry()}>Try again</Button>}
+      {onRetry && canPass(error) && <Button onClick={() => onRetry()}>Try again</Button>}
     </div>
   );
+}
+
+/** False for what stays wrong: not found, not allowed, not valid. */
+function canPass(error: unknown): boolean {
+  const status = error instanceof RequestError ? error.status : null;
+  return status === null || status >= 500 || status === 429;
 }

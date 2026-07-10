@@ -111,6 +111,22 @@ describe('the list of shipments', () => {
     expect(screen.getByLabelText('Status')).toHaveValue('');
   });
 
+  it('names the date that makes no sense, and does not offer to try again', async () => {
+    fakeApi({
+      ...fakeAuth(person('dispatcher')).routes,
+      'GET /api/shipments': () =>
+        failure(422, 'invalid_input', 'Some fields are not valid', [
+          { path: 'createdTo', message: 'Must be later than createdFrom' },
+        ]),
+    });
+    renderApp({ path: '/shipments?from=2026-07-10&to=2026-07-01', sections });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some fields are not valid');
+    expect(screen.getByLabelText('Created until')).toHaveAccessibleDescription(
+      'Choose the same day or a later one',
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('names the customer for staff only', async () => {
     fakeApi({
       ...fakeAuth(person('customer')).routes,
