@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../src/platform/audit/audit.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
+import { shipmentBody } from '../support/shipments';
 
 describe('audit log', () => {
   let t: TestApp;
@@ -117,6 +118,26 @@ describe('audit log', () => {
     expect((await list(admin, { customerId: customer.id })).items[2]!.details).toEqual({
       note: 'pays late',
     });
+  });
+
+  it('names the person behind each decision about a shipment', async () => {
+    const [ours, theirs] = [await t.createCustomer(), await t.createCustomer()];
+    const client = await t.as('customer', ours.id);
+    const neighbour = await t.as('customer', theirs.id);
+    const { body: shipment } = await client.post('/api/shipments', shipmentBody()).expect(201);
+    const reason = 'Ordered twice';
+    await client.post(`/api/shipments/${shipment.id}/cancel`, { reason }).expect(200);
+
+    const { reference } = shipment;
+    const actor = { type: 'user', id: client.userId, name: 'customer' };
+    const expected = [
+      { action: 'shipment.cancelled', actor, details: { reference, from: 'created', reason } },
+      { action: 'shipment.created', actor, details: { reference } },
+    ];
+    const query = { entityType: 'shipment', entityId: shipment.id };
+    expect((await list(client, query)).items).toMatchObject(expected);
+    expect((await list(admin, { ...query, actorId: client.userId })).items).toMatchObject(expected);
+    expect((await list(neighbour, query)).items).toEqual([]);
   });
 
   it('is closed to everyone else', async () => {

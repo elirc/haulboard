@@ -38,7 +38,6 @@ flowchart TD
   Shipments -.events.-> Billing
   Shipments -.events.-> Notifications
   Billing -.events.-> Notifications
-  Shipments -.events.-> Audit
 ```
 
 Solid lines are service calls. Dotted lines are domain events.

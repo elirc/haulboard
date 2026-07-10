@@ -77,7 +77,10 @@ from the web app.
 - An event more than 15 minutes in the future is recorded and does not change the
   status.
 - `delivered` and `cancelled` are final. Only a dispatcher can reopen a delivered
-  shipment, by raising an exception, and that is audited.
+  shipment, by raising an exception.
+- Decisions (create, book, cancel, raise an exception, reopen) are in the audit log with
+  the person who made them. Reports from carriers and drivers are only in the status
+  history, which names their source.
 
 ## Multi-leg shipments
 

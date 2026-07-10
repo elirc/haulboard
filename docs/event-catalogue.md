@@ -31,9 +31,9 @@ every consumer has moved.
 
 | Event | Published by | Payload | Consumers |
 | --- | --- | --- | --- |
-| `shipment.created` | shipments | reference, origin, destination (city, region, postal code, country) | audit |
-| `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications, audit |
-| `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting, audit |
+| `shipment.created` | shipments | reference, origin, destination (city, region, postal code, country) | none yet |
+| `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications |
+| `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting |
 | `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
 | `shipment.exception` | shipments | reason, legId | webhooks, notifications |
 | `shipment.cancelled` | shipments | reference, reason, cancelledBy (customer, staff or system) | carriers (void label), billing, webhooks, notifications |
@@ -70,6 +70,9 @@ every consumer has moved.
   cancelled shipment costs a fee when `cancelledBy` is `customer` and one of its legs
   has a tracking number.
 - **Stops.** `kind` is `pickup` or `delivery`.
+- **No person.** Events do not say who was behind a change, because customers receive
+  some of them. So the audit log is not a consumer. A service that makes a decision
+  writes the audit row itself, in the same transaction.
 
 ### Which events become notifications
 

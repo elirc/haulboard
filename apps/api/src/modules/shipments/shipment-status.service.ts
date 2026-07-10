@@ -54,6 +54,9 @@ interface Change {
  * one shipment happen one after the other. Keep that transaction short, and do not call
  * a carrier inside it. The history row and the domain events are part of it.
  *
+ * Decisions also go to the audit log, with the person who made them. Reports do not:
+ * the history already says where each one came from.
+ *
  * To change several shipments, use one transaction for each. If they have to change
  * together, go through them in the order of their ids. In any other order, two
  * transactions with the same shipments can wait for each other.
@@ -87,6 +90,7 @@ export class ShipmentStatusService {
         destination: placeOf(shipment.destination),
       },
     });
+    await this.recordDecision(tx, caller, shipment, 'shipment.created');
   }
 
   /**
@@ -122,18 +126,8 @@ export class ShipmentStatusService {
       legId: to === 'exception' ? legs[0]?.id : null,
       cancelledBy: cancelledBy(caller),
     });
-    if (reopens) {
-      await this.audit.record(
-        caller,
-        {
-          action: 'shipment.reopened',
-          entity: { type: 'shipment', id: shipment.id },
-          customerId: shipment.customerId,
-          details: { reason },
-        },
-        tx,
-      );
-    }
+    const action = reopens ? 'shipment.reopened' : `shipment.${to}`;
+    await this.recordDecision(tx, caller, shipment, action, { from: shipment.status, reason });
   }
 
   /**
@@ -250,6 +244,18 @@ export class ShipmentStatusService {
       },
     });
     await this.publish(tx, shipment, change);
+  }
+
+  private recordDecision(
+    tx: Tx,
+    caller: Caller,
+    { id, customerId, reference }: Shipment,
+    action: string,
+    details: Record<string, unknown> = {},
+  ): Promise<void> {
+    const entity = { type: 'shipment', id };
+    const entry = { action, entity, customerId, details: { reference, ...details } };
+    return this.audit.record(caller, entry, tx);
   }
 
   /** Every change has `status_changed`. Four of them also have an event of their own. */

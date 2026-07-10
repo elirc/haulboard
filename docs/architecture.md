@@ -71,9 +71,10 @@ A customer books a shipment:
    guard checks the permission, and the tenant context records which customer
    accounts the caller may see.
 2. `QuotesService` locks and checks the quote, and writes the shipment, its leg and a
-   `shipment.booked` row in `outbox_events`, all in one transaction.
+   `shipment.booked` row in `outbox_events`, all in one transaction. So is the row in
+   the audit log that says who did it.
 3. The outbox relay in the worker picks the row up and enqueues one job per
-   interested consumer: labels, customer webhooks, notifications, audit.
+   interested consumer: labels, customer webhooks, notifications.
 4. Each consumer runs, retries and fails on its own. A slow customer endpoint does
    not hold up the label.
 
