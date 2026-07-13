@@ -14,6 +14,7 @@ import type { CarrierCallLog } from '../carrier-call-log';
 import { CarrierRejected, type Rejection } from '../carrier-errors';
 import {
   CarrierHttpClient,
+  readEach,
   readJson,
   type ClientSettings,
   type HttpAnswer,
@@ -38,7 +39,7 @@ const ratesAnswer = z.object({
 
 const shipmentAnswer = z.object({ trackingNumber: z.string().min(1), labelUrl: z.url() });
 
-const eventsAnswer = z.object({ events: z.array(pronghornEventSchema) });
+const eventsAnswer = z.object({ events: z.array(z.unknown()) });
 
 const errorAnswer = z.object({
   error: z.object({
@@ -167,7 +168,11 @@ export class PronghornAdapter implements CarrierAdapter {
         method: 'GET',
         url: `/v2/shipments/${encodeURIComponent(trackingNumber)}/events`,
         canRepeat: true,
-        read: (answer) => readJson(answer, eventsAnswer).events.map(toCarrierEvent),
+        read: (answer) => {
+          const { events } = readJson(answer, eventsAnswer);
+          const what = `an event of ${trackingNumber}`;
+          return readEach(events, pronghornEventSchema, what).map(toCarrierEvent);
+        },
       });
     } catch (error) {
       if (error instanceof CarrierRejected && error.code === 'NOT_FOUND') return [];
