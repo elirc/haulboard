@@ -38,3 +38,42 @@ model RateCardLine {
   @@unique([rateCardId, serviceLevel, zone, maxWeightLb], map: "rate_card_lines_band_key")
   @@map("rate_card_lines")
 }
+
+enum ChargeType {
+  base
+  fuel
+  accessorial
+  storage
+  adjustment
+  /// The fee for stopping a shipment after its label was bought.
+  cancellation
+
+  @@map("charge_type")
+}
+
+/// What a customer owes us, or a credit. Charges are never changed: a correction is a
+/// new one. An index in the migration allows one base, one fuel and one cancellation
+/// charge per shipment.
+model Charge {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String     @map("customer_id") @db.Uuid
+  /// Null for storage.
+  shipmentId  String?    @map("shipment_id") @db.Uuid
+  type        ChargeType
+  /// The customer reads this on the invoice.
+  description String
+  /// Below zero only for an adjustment.
+  amountCents Int        @map("amount_cents")
+  currency    String     @db.Char(3)
+  /// When the service happened. An invoice period goes by this, not by `created_at`.
+  incurredAt  DateTime   @map("incurred_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer Customer  @relation(fields: [customerId], references: [id])
+  // Not SetNull: a charge always says what it is for.
+  shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, incurredAt])
+  @@index([shipmentId])
+  @@map("charges")
+}

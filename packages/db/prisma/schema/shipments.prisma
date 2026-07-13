@@ -86,6 +86,7 @@ model Shipment {
   parcels        Parcel[]
   history        ShipmentStatusHistory[]
   trackingEvents TrackingEvent[]
+  charges        Charge[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
