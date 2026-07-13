@@ -5,6 +5,7 @@ export * from './common';
 export * from './customers';
 export * from './events';
 export * from './notifications';
+export * from './quotes';
 export * from './receiving';
 export * from './shipment-status';
 export * from './shipments';
