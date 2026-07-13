@@ -24,6 +24,7 @@ model Customer {
   skus      Sku[]
   rateCards RateCard[]
   receipts  InboundReceipt[]
+  charges   Charge[]
 
   @@map("customers")
 }
