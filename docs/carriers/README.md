@@ -83,9 +83,12 @@ same methods and raise the same four errors, see
 
 - 5 seconds for one try, and at most 3 tries in 20 seconds. Rates get 3 seconds and at
   most 8 in total, because somebody is waiting for them.
-- A longer `Retry-After` goes back to the caller as `retryAfterMs`.
+- A longer `Retry-After` goes back to the caller as `retryAfterMs`. Until then, no other
+  call goes to this carrier either.
 - After 5 failures in a row, no calls for 30 seconds. Then one call may try. The API
   and the worker count separately.
+- A refused login counts as an outage and not as a rejection. The same call works once
+  the login is right.
 - One row in `carrier_calls` for every try.
 
 The client cannot know what is safe to repeat, so every call has to say it in
