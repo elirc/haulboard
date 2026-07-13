@@ -180,6 +180,40 @@ describe('CarrierHttpClient', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('holds back every call until the time in Retry-After', async () => {
+    let now = Date.now();
+    const acme = client({ now: () => now });
+    replies = [answer(429, {}, { 'Retry-After': '120' })];
+    await failure(acme.call(read));
+
+    now += 20_000;
+    const error = await failure(acme.call(write));
+    expect(error).toBeInstanceOf(CarrierRateLimited);
+    expect(error).toMatchObject({ retryAfterMs: 100_000, mayHaveWorked: false });
+    expect(requests).toHaveLength(1);
+
+    now += 100_000;
+    await expect(acme.call(read)).resolves.toBe(42);
+  });
+
+  it('gives up sooner when somebody is waiting', async () => {
+    replies = [silence, silence, silence];
+    const interactive = { timeoutMs: 200, budgetMs: 580 };
+    const error = await failure(client({ interactive }).call({ ...read, interactive: true }));
+    expect(error).toBeInstanceOf(CarrierTimeout);
+    expect(requests).toHaveLength(2);
+  });
+
+  it.each([401, 403])(
+    'does not blame the call when the login is refused with %i',
+    async (status) => {
+      replies = [answer(status), answer(status), answer(status)];
+      const error = await failure(client().call(write));
+      expect(error).toBeInstanceOf(CarrierUnavailable);
+      expect(error).toMatchObject({ temporary: true, mayHaveWorked: false });
+    },
+  );
+
   it('says why the carrier refused, and does not ask again', async () => {
     const readRejection: CarrierConnection['readRejection'] = (body) => ({
       code: readJson(body, z.object({ error: z.string() })).error,

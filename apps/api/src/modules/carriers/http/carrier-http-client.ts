@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { backoffDelay } from '../../../platform/jobs/job-queue';
 import type { CallOutcome, CarrierCallLog } from '../carrier-call-log';
 import {
@@ -13,6 +13,8 @@ import {
 } from '../carrier-errors';
 import { CircuitBreaker, type CircuitSettings } from './circuit-breaker';
 import { retryAfterMs } from './retry-after';
+
+const logger = new Logger('CarrierHttpClient');
 
 export interface HttpAnswer {
   status: number;
@@ -38,6 +40,8 @@ export interface ClientSettings {
   backoffMs: number;
   /** For all tries together. A try that would not fit any more is not started. */
   budgetMs: number;
+  /** The same two limits when somebody is looking at a spinner. */
+  interactive: { timeoutMs: number; budgetMs: number };
   circuit: CircuitSettings;
   now: () => number;
 }
@@ -47,12 +51,10 @@ const DEFAULTS: ClientSettings = {
   attempts: 3,
   backoffMs: 250,
   budgetMs: 20_000,
+  interactive: { timeoutMs: 3_000, budgetMs: 8_000 }, // room for two tries
   circuit: { failures: 5, openMs: 30_000 },
   now: Date.now,
 };
-
-/** Upper limits when somebody is looking at a spinner. They leave room for two tries. */
-const INTERACTIVE = { timeoutMs: 3_000, budgetMs: 8_000 };
 
 export interface CarrierCall<T> {
   /** The name in the call log, such as "create_label". */
@@ -80,6 +82,19 @@ export function readJson<T>({ body }: HttpAnswer, schema: z.ZodType<T>): T {
   return schema.parse(JSON.parse(body.toString('utf8')));
 }
 
+/**
+ * Reads a list one item at a time. An item that we cannot read is logged and left out, so
+ * that it does not hide the others.
+ */
+export function readEach<T>(items: unknown[], schema: z.ZodType<T>, what: string): T[] {
+  return items.flatMap((item) => {
+    const result = schema.safeParse(item);
+    if (result.success) return [result.data];
+    logger.error(`Skipped ${what} that we cannot read: ${z.prettifyError(result.error)}`);
+    return [];
+  });
+}
+
 /** These fail before the request is sent. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 
@@ -94,7 +109,8 @@ export class CarrierHttpClient {
   private readonly settings: ClientSettings;
   private readonly circuit: CircuitBreaker;
   private readonly baseUrl: string;
-  private readonly logger = new Logger(CarrierHttpClient.name);
+  /** Set by the last `Retry-After`. It counts for every call to this carrier. */
+  private notBefore = 0;
 
   constructor(
     private readonly carrier: CarrierConnection,
@@ -105,20 +121,20 @@ export class CarrierHttpClient {
     this.baseUrl = carrier.baseUrl.replace(/\/+$/, '');
     const { circuit, now } = this.settings;
     this.circuit = new CircuitBreaker(circuit, now, () =>
-      this.logger.warn(`${carrier.carrierId} keeps failing: no calls for ${circuit.openMs} ms`),
+      logger.warn(`${carrier.carrierId} keeps failing: no calls for ${circuit.openMs} ms`),
     );
   }
 
   async call<T>(call: CarrierCall<T>): Promise<T> {
     const { attempts, backoffMs, now } = this.settings;
     const url = this.resolve(call.url);
-    const { timeoutMs, budgetMs } = this.limits(call);
+    const { timeoutMs, budgetMs } = call.interactive ? this.settings.interactive : this.settings;
     const deadline = now() + budgetMs;
     let mayHaveWorked = false;
 
     for (let attempt = 1; ; attempt++) {
       try {
-        this.assertCircuitClosed();
+        this.assertMayCall();
         return await this.circuit.run(() => this.send(call, url, attempt, timeoutMs), isOutage);
       } catch (error) {
         if (!(error instanceof CarrierError)) throw error;
@@ -128,7 +144,8 @@ export class CarrierHttpClient {
         error.mayHaveWorked = mayHaveWorked;
         if (!error.temporary) throw error;
 
-        const waitMs = Math.max(backoffDelay(attempt, backoffMs), error.retryAfterMs ?? 0);
+        // Added up, so that calls that were stopped together do not come back together.
+        const waitMs = (error.retryAfterMs ?? 0) + backoffDelay(attempt, backoffMs);
         const isSafe = call.canRepeat || !mayHaveWorked;
         const fits = now() + waitMs + timeoutMs <= deadline;
         if (attempt >= attempts || !isSafe || !fits || this.circuit.waitMs() > waitMs) throw error;
@@ -167,6 +184,7 @@ export class CarrierHttpClient {
     } catch (error) {
       const failure = this.toCarrierError(error, abort.signal.aborted, timeoutMs);
       outcome = failure.kind;
+      if (failure instanceof CarrierRateLimited) this.holdCalls(failure.retryAfterMs ?? 0);
       throw failure;
     } finally {
       clearTimeout(timer);
@@ -182,15 +200,6 @@ export class CarrierHttpClient {
     }
   }
 
-  private limits(call: CarrierCall<unknown>): { timeoutMs: number; budgetMs: number } {
-    const { timeoutMs, budgetMs } = this.settings;
-    if (!call.interactive) return { timeoutMs, budgetMs };
-    return {
-      timeoutMs: Math.min(timeoutMs, INTERACTIVE.timeoutMs),
-      budgetMs: Math.min(budgetMs, INTERACTIVE.budgetMs),
-    };
-  }
-
   /** The login goes to the carrier's own host only, also when an answer names another one. */
   private resolve(url: string): URL {
     const { carrierId } = this.carrier;
@@ -202,12 +211,22 @@ export class CarrierHttpClient {
     return new URL(target);
   }
 
-  private assertCircuitClosed(): void {
-    const retryAfterMs = this.circuit.waitMs();
-    if (retryAfterMs === 0) return;
+  private holdCalls(waitMs: number): void {
+    this.notBefore = Math.max(this.notBefore, this.settings.now() + waitMs);
+  }
+
+  private assertMayCall(): void {
     const { carrierId } = this.carrier;
-    const message = `${carrierId} keeps failing, so we are not calling it for now`;
-    throw new CarrierUnavailable(carrierId, message, { retryAfterMs });
+    const heldMs = this.notBefore - this.settings.now();
+    if (heldMs > 0) {
+      const message = `${carrierId} asked us to slow down, so we are not calling it for now`;
+      throw new CarrierRateLimited(carrierId, message, { retryAfterMs: heldMs });
+    }
+    const openMs = this.circuit.waitMs();
+    if (openMs > 0) {
+      const message = `${carrierId} keeps failing, so we are not calling it for now`;
+      throw new CarrierUnavailable(carrierId, message, { retryAfterMs: openMs });
+    }
   }
 
   private refusal(answer: HttpAnswer): CarrierError {
@@ -225,6 +244,12 @@ export class CarrierHttpClient {
         mayHaveWorked: true,
         retryAfterMs: waitMs,
       });
+    }
+    if (status === 401 || status === 403) {
+      // About our login and not about this call, so the same call works once that is fixed.
+      const message = `${carrierId} refuses our login (${status})`;
+      logger.error(message);
+      return new CarrierUnavailable(carrierId, message);
     }
     let rejection: Rejection = { code: `HTTP_${status}` };
     try {

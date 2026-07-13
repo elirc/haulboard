@@ -1,7 +1,6 @@
 import { startPronghorn } from '@haulboard/carrier-pronghorn';
 import { randomUUID } from 'node:crypto';
 import { CarrierCallLog } from '../../src/modules/carriers/carrier-call-log';
-import { CarrierRejected } from '../../src/modules/carriers/carrier-errors';
 import type { ClientSettings } from '../../src/modules/carriers/http/carrier-http-client';
 import { PronghornAdapter } from '../../src/modules/carriers/pronghorn/pronghorn.adapter';
 import { runWithCorrelation } from '../../src/platform/http/correlation';
@@ -119,10 +118,13 @@ describe('PronghornAdapter', () => {
       code: 'INVALID',
       message: expect.stringContaining('to.postalCode'),
     });
+  });
 
-    await expect(adapter({}, 'wrong').getRates(rateRequest)).rejects.toBeInstanceOf(
-      CarrierRejected,
-    );
+  it('can be used again once the login is right', async () => {
+    await expect(adapter({}, 'wrong').getRates(rateRequest)).rejects.toMatchObject({
+      kind: 'unavailable',
+      temporary: true,
+    });
   });
 
   it('passes on how long Pronghorn wants us to wait', async () => {
