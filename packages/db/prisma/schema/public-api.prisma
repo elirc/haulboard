@@ -1,0 +1,29 @@
+enum ApiScope {
+  read
+  write
+
+  @@map("api_scope")
+}
+
+/// Lets the systems of one customer call the public API. See docs/public-api.md.
+model ApiKey {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String     @map("customer_id") @db.Uuid
+  /// Where the customer uses it: "Warehouse system".
+  name        String
+  /// "hbk_live_" and 256 random bits.
+  key         String     @unique
+  scopes      ApiScope[]
+  /// The key belongs to the account, so it goes on working when this person leaves.
+  createdById String     @map("created_by_id") @db.Uuid
+  /// Up to a minute behind.
+  lastUsedAt  DateTime?  @map("last_used_at") @db.Timestamptz(3)
+  revokedAt   DateTime?  @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer  Customer @relation(fields: [customerId], references: [id])
+  createdBy User     @relation(fields: [createdById], references: [id])
+
+  @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("api_keys")
+}

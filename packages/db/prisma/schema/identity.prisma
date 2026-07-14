@@ -26,6 +26,7 @@ model User {
   sessions      Session[]
   passwordToken PasswordToken?  @relation("user")
   createdTokens PasswordToken[] @relation("creator")
+  apiKeys       ApiKey[]
 
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
