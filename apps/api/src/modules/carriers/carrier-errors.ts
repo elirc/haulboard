@@ -6,6 +6,12 @@ export interface CarrierErrorOptions {
   cause?: unknown;
 }
 
+/**
+ * Whatever a carrier asks for, we try again after this time. Only a call can tell us that
+ * the carrier is back, so a mistake in its answer must not keep us away for days.
+ */
+export const MAX_RETRY_AFTER_MS = 15 * 60 * 1000;
+
 /** The four ways a call can fail, whatever the carrier. See ADR 0005. */
 export abstract class CarrierError extends Error {
   abstract readonly kind: CarrierErrorKind;
@@ -16,7 +22,7 @@ export abstract class CarrierError extends Error {
    * repeat it with the same reference. Do not start over with a new one.
    */
   mayHaveWorked: boolean;
-  /** How long to leave the carrier alone, when we know it. */
+  /** How long to leave the carrier alone, when we know it. At most `MAX_RETRY_AFTER_MS`. */
   readonly retryAfterMs: number | null;
 
   constructor(
@@ -27,7 +33,7 @@ export abstract class CarrierError extends Error {
     super(message, { cause });
     this.name = new.target.name;
     this.mayHaveWorked = mayHaveWorked;
-    this.retryAfterMs = retryAfterMs;
+    this.retryAfterMs = retryAfterMs === null ? null : Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
   }
 }
 
