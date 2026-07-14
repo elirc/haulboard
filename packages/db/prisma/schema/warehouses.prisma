@@ -57,6 +57,7 @@ model Warehouse {
   bins     Bin[]
   receipts InboundReceipt[]
   orders   Order[]
+  routes   Route[]
 
   @@map("warehouses")
 }

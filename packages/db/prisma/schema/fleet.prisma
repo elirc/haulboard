@@ -1,0 +1,109 @@
+enum RouteStatus {
+  draft
+  started
+  finished
+
+  @@map("route_status")
+}
+
+enum StopKind {
+  pickup
+  delivery
+
+  @@map("stop_kind")
+}
+
+model Vehicle {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// What is painted on the door: "VAN-07".
+  code         String   @unique
+  licensePlate String   @unique @map("license_plate")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignments DriverAssignment[]
+
+  @@map("vehicles")
+}
+
+/// What the fleet knows about a user with the role `driver`. The name is in `users`.
+model Driver {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  /// For the dispatcher, while the driver is on the road.
+  phone     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User               @relation(fields: [userId], references: [id])
+  assignments DriverAssignment[]
+
+  @@map("drivers")
+}
+
+/// Who drives what on a day: one vehicle per driver, and one driver per vehicle. A row
+/// lives as long as a route uses it.
+model DriverAssignment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  driverId  String   @map("driver_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  driver  Driver  @relation(fields: [driverId], references: [id])
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id])
+  routes  Route[]
+
+  @@unique([driverId, day])
+  @@unique([vehicleId, day])
+  // Target of the foreign key in `routes`, so a route cannot use the assignment of another day.
+  @@unique([id, day])
+  @@map("driver_assignments")
+}
+
+/// An ordered list of stops for one day, arranged by hand by a dispatcher.
+model Route {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// In the time zone of the warehouse.
+  day          DateTime    @db.Date
+  /// Where the driver loads and starts.
+  warehouseId  String      @map("warehouse_id") @db.Uuid
+  /// What the dispatcher calls it: "North, morning".
+  name         String
+  status       RouteStatus @default(draft)
+  assignmentId String?     @map("assignment_id") @db.Uuid
+  /// Goes up with every change. A change names the version that the dispatcher was looking at.
+  version      Int         @default(1)
+  startedAt    DateTime?   @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?   @map("finished_at") @db.Timestamptz(3)
+  createdById  String?     @map("created_by_id") @db.Uuid
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  warehouse  Warehouse         @relation(fields: [warehouseId], references: [id])
+  assignment DriverAssignment? @relation(fields: [assignmentId, day], references: [id, day], onDelete: Restrict)
+  stops      RouteStop[]
+
+  // Two drafts with one name are usually one click too many.
+  @@unique([day, warehouseId, name])
+  @@index([assignmentId])
+  @@map("routes")
+}
+
+/// One visit for one leg. A constraint in the migration keeps all stops of a leg on one route.
+model RouteStop {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  routeId   String   @map("route_id") @db.Uuid
+  legId     String   @map("leg_id") @db.Uuid
+  kind      StopKind
+  /// Counts from 1.
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  route Route       @relation(fields: [routeId], references: [id])
+  leg   ShipmentLeg @relation(fields: [legId], references: [id])
+
+  @@unique([routeId, position])
+  @@unique([routeId, legId, kind])
+  @@map("route_stops")
+}
