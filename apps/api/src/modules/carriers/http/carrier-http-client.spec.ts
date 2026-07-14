@@ -196,6 +196,19 @@ describe('CarrierHttpClient', () => {
     await expect(acme.call(read)).resolves.toBe(42);
   });
 
+  it.each([
+    ['a huge number', '99999999'],
+    ['a date next year', new Date(Date.now() + 365 * 24 * 3600 * 1000).toUTCString()],
+  ])('calls again after 15 minutes when Retry-After is %s', async (_case, retryAfter) => {
+    let now = Date.now();
+    const acme = client({ now: () => now });
+    replies = [answer(429, {}, { 'Retry-After': retryAfter })];
+    expect(await failure(acme.call(read))).toMatchObject({ retryAfterMs: 15 * 60_000 });
+
+    now += 15 * 60_000;
+    await expect(acme.call(read)).resolves.toBe(42);
+  });
+
   it('gives up sooner when somebody is waiting', async () => {
     replies = [silence, silence, silence];
     const interactive = { timeoutMs: 200, budgetMs: 580 };
