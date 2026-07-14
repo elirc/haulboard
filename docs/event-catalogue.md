@@ -43,7 +43,7 @@ every consumer has moved.
 | `route.started` | fleet | routeId, startedAt, stops (stopId, legId, kind) | shipments |
 | `stop.completed` | fleet | stopId, legId, kind, completedAt, podId | shipments, tracking |
 | `stop.failed` | fleet | stopId, legId, kind, failedAt, reason | shipments, notifications |
-| `receipt.completed` | warehouses | receiptId, discrepancies | notifications, billing |
+| `receipt.completed` | warehouses | receiptId, reference, warehouseId, discrepancies (items that differ) | notifications, billing |
 | `order.packed` | warehouses | orderId, packages | shipments |
 | `order.dispatched` | warehouses | orderId, shipmentIds | webhooks, reporting |
 | `stock.low` | warehouses | skuId, available, threshold | notifications |

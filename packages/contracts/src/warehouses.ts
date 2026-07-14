@@ -31,6 +31,9 @@ export interface Warehouse {
   createdAt: string;
 }
 
+/** Enough to name a warehouse in a list or a heading. */
+export type WarehouseRef = Pick<Warehouse, 'id' | 'code' | 'name'>;
+
 /** Goods arrive in `dock` bins, wait in `storage` bins and leave from `packing` bins. */
 export const BIN_KINDS = ['dock', 'storage', 'packing'] as const;
 export type BinKind = (typeof BIN_KINDS)[number];
@@ -55,6 +58,8 @@ export interface Bin {
   kind: BinKind;
   createdAt: string;
 }
+
+export type BinRef = Pick<Bin, 'id' | 'code' | 'zone' | 'kind'>;
 
 export const createSkuSchema = z.object({
   /** Staff name the account. Ignored for customers, who always write to their own. */
@@ -81,6 +86,8 @@ export interface Sku {
   createdAt: string;
 }
 
+export type SkuRef = Pick<Sku, 'id' | 'code' | 'name'>;
+
 export interface StockTotals {
   onHand: number;
   /** Promised to orders. */
@@ -90,11 +97,11 @@ export interface StockTotals {
 }
 
 export interface BinStock extends StockTotals {
-  bin: Pick<Bin, 'id' | 'code' | 'zone' | 'kind'>;
+  bin: BinRef;
 }
 
 export interface WarehouseStock extends StockTotals {
-  warehouse: Pick<Warehouse, 'id' | 'code' | 'name'>;
+  warehouse: WarehouseRef;
   /** Only for staff. Customers see totals per warehouse. */
   bins?: BinStock[];
 }

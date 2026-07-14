@@ -65,7 +65,13 @@ export interface DomainEventPayloads {
     failedAt: string;
     reason: string;
   };
-  'receipt.completed': { receiptId: string; warehouseId: string; discrepancies: number };
+  'receipt.completed': {
+    receiptId: string;
+    reference: string;
+    warehouseId: string;
+    /** Items whose count is not what was announced. */
+    discrepancies: number;
+  };
   'order.packed': { orderId: string; packageIds: string[] };
   'order.dispatched': { orderId: string; shipmentIds: string[] };
   'stock.low': { skuId: string; available: number; threshold: number };
