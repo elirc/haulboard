@@ -82,6 +82,10 @@ export function readJson<T>({ body }: HttpAnswer, schema: z.ZodType<T>): T {
   return schema.parse(JSON.parse(body.toString('utf8')));
 }
 
+/** Carriers send other things with a 200 as well, so look before you print it. */
+export const isPdf = ({ body }: HttpAnswer): boolean =>
+  body.subarray(0, 5).equals(Buffer.from('%PDF-'));
+
 /**
  * Reads a list one item at a time. An item that we cannot read is logged and left out, so
  * that it does not hide the others.

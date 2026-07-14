@@ -1,5 +1,3 @@
-import type { ServiceLevel } from '@haulboard/contracts';
-import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type {
   CarrierAdapter,
@@ -14,17 +12,14 @@ import type { CarrierCallLog } from '../carrier-call-log';
 import { CarrierRejected, type Rejection } from '../carrier-errors';
 import {
   CarrierHttpClient,
+  isPdf,
   readEach,
   readJson,
   type ClientSettings,
   type HttpAnswer,
 } from '../http/carrier-http-client';
-import { pronghornEventSchema, toCarrierEvent } from './pronghorn.events';
-
-const SERVICE_LEVELS: ReadonlyMap<string, ServiceLevel> = new Map<string, ServiceLevel>([
-  ['GROUND', 'standard'],
-  ['EXPRESS', 'express'],
-]);
+import { withServiceLevel } from '../vocabulary';
+import { PRONGHORN_VOCABULARY, pronghornEventSchema, toCarrierEvent } from './pronghorn.events';
 
 const ratesAnswer = z.object({
   quotes: z.array(
@@ -79,7 +74,6 @@ export interface PronghornOptions {
 export class PronghornAdapter implements CarrierAdapter {
   readonly carrierId = 'pronghorn';
   private readonly http: CarrierHttpClient;
-  private readonly logger = new Logger(PronghornAdapter.name);
 
   constructor(
     { baseUrl, apiKey }: PronghornOptions,
@@ -91,8 +85,8 @@ export class PronghornAdapter implements CarrierAdapter {
     this.http = new CarrierHttpClient(connection, log, settings);
   }
 
-  getRates(request: RateRequest): Promise<CarrierRate[]> {
-    return this.http.call<CarrierRate[]>({
+  async getRates(request: RateRequest): Promise<CarrierRate[]> {
+    const { quotes } = await this.http.call({
       operation: 'get_rates',
       method: 'POST',
       url: '/v2/rates',
@@ -100,16 +94,13 @@ export class PronghornAdapter implements CarrierAdapter {
       body: JSON.stringify(toBody(request)),
       canRepeat: true, // a read, although it is a POST
       interactive: true,
-      read: (answer) =>
-        readJson(answer, ratesAnswer).quotes.flatMap(({ transitDays, ...quote }) => {
-          const serviceLevel = SERVICE_LEVELS.get(quote.service);
-          if (!serviceLevel) {
-            this.logger.warn(`Pronghorn offers ${quote.service}, which we do not know`);
-            return [];
-          }
-          return [{ ...quote, serviceLevel, transitHours: transitDays * 24 }];
-        }),
+      read: (answer) => readJson(answer, ratesAnswer),
     });
+    const rates = quotes.map(({ transitDays, ...quote }) => ({
+      ...quote,
+      transitHours: transitDays * 24,
+    }));
+    return withServiceLevel(this.carrierId, PRONGHORN_VOCABULARY, rates);
   }
 
   createLabel(request: LabelRequest): Promise<CreatedLabel> {
@@ -135,9 +126,9 @@ export class PronghornAdapter implements CarrierAdapter {
       method: 'GET',
       url: labelUrl,
       canRepeat: true,
-      read: ({ body }) => {
-        if (!body.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('Not a PDF');
-        return { status: 'ready', contentType: 'application/pdf', content: body };
+      read: (answer) => {
+        if (!isPdf(answer)) throw new Error('Not a PDF');
+        return { status: 'ready', contentType: 'application/pdf', content: answer.body };
       },
     });
   }
