@@ -123,6 +123,7 @@ model ShipmentLeg {
 
   shipment Shipment @relation(fields: [shipmentId], references: [id])
   carrier  Carrier  @relation(fields: [carrierId], references: [id])
+  stops    RouteStop[]
 
   @@unique([shipmentId, sequence])
   @@unique([carrierId, trackingNumber])

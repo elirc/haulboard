@@ -32,6 +32,8 @@ model User {
   notificationPreferences NotificationPreference[]
   notificationContact     NotificationContact?
 
+  driver Driver?
+
   @@index([customerId])
   @@map("users")
 }

@@ -1,4 +1,5 @@
 import { createPrismaClient, hashPassword } from '../index';
+import { seedFleet } from './fleet';
 import { seedDefaultRateCard } from './rate-cards';
 import { seedWarehouses } from './warehouses';
 
@@ -60,8 +61,9 @@ async function main(): Promise<void> {
     }
     await seedDefaultRateCard(prisma);
     await seedWarehouses(prisma);
+    await seedFleet(prisma);
     console.log(
-      `Seeded carriers, staff, prices, ${CUSTOMERS.length} customers and two warehouses.`,
+      `Seeded carriers, staff, prices, ${CUSTOMERS.length} customers, two warehouses and a small fleet.`,
     );
   } finally {
     await prisma.$disconnect();
