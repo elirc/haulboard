@@ -26,7 +26,8 @@ model Quote {
   origin       Json
   destination  Json
   parcels      Json
-  serviceLevel ServiceLevel @default(standard) @map("service_level")
+  /// Carriers that gave no answer, so that people know the options are not complete.
+  missingCarriers Json      @default("[]") @map("missing_carriers")
   expiresAt    DateTime     @map("expires_at") @db.Timestamptz(3)
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById  String?      @map("created_by_id") @db.Uuid
@@ -44,10 +45,14 @@ model QuoteOption {
   quoteId        String @map("quote_id") @db.Uuid
   carrierId      String @map("carrier_id")
   carrierService String @map("carrier_service")
+  /// Ours. It decides the price.
+  serviceLevel   ServiceLevel @map("service_level")
   /// What the carrier charges us.
   costCents      Int    @map("cost_cents")
+  costCurrency   String @default("USD") @map("cost_currency") @db.Char(3)
   /// What we charge the customer.
   priceCents     Int    @map("price_cents")
+  /// Of the price.
   currency       String @default("USD") @db.Char(3)
   transitHours   Int    @map("transit_hours")
 
