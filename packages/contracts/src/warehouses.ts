@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { addressSchema, pageQuerySchema, searchSchema, type Address } from './common';
+import {
+  addressSchema,
+  pageQuerySchema,
+  searchSchema,
+  timeZoneSchema,
+  type Address,
+} from './common';
 
 /** What people read on labels and shelves: `CHI1`, `A-01-3`. Stored in upper case. */
 const locationCode = z
@@ -8,16 +14,10 @@ const locationCode = z
   .toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9-]{0,19}$/, 'Use letters, digits and dashes, 20 at most');
 
-/** An IANA name such as `America/Chicago`. Offsets such as `-06:00` ignore summer time. */
-const timeZone = z
-  .string()
-  .regex(/^[A-Za-z]/, 'Use a name such as America/Chicago')
-  .refine(isTimeZone, 'Unknown time zone');
-
 export const createWarehouseSchema = z.object({
   code: locationCode,
   name: z.string().trim().min(1).max(120),
-  timeZone,
+  timeZone: timeZoneSchema,
   address: addressSchema,
 });
 export type CreateWarehouseInput = z.infer<typeof createWarehouseSchema>;
@@ -135,13 +135,4 @@ export type AdjustStockInput = z.infer<typeof adjustStockSchema>;
 export interface AdjustedStock extends StockTotals {
   skuId: string;
   binId: string;
-}
-
-function isTimeZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: name });
-    return true;
-  } catch {
-    return false;
-  }
 }

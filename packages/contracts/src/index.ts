@@ -4,6 +4,7 @@ export * from './billing';
 export * from './common';
 export * from './customers';
 export * from './events';
+export * from './messages';
 export * from './notifications';
 export * from './quotes';
 export * from './receiving';

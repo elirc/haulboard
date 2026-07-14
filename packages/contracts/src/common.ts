@@ -46,3 +46,18 @@ export const parcelSchema = z.object({
   description: z.string().trim().max(200).optional(),
 });
 export type ParcelInput = z.infer<typeof parcelSchema>;
+
+/** An IANA name such as `America/Chicago`. Offsets such as `-06:00` ignore summer time. */
+export const timeZoneSchema = z
+  .string()
+  .regex(/^[A-Za-z]/, 'Use a name such as America/Chicago')
+  .refine(isTimeZone, 'Unknown time zone');
+
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}

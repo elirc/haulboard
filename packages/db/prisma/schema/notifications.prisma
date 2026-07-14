@@ -19,15 +19,78 @@ model Notification {
   @@map("notifications")
 }
 
-/// Only what a user has changed. The defaults are in packages/contracts.
+/// Only what a user has changed. Null means the default, which is in packages/contracts.
 model NotificationPreference {
   userId    String   @map("user_id") @db.Uuid
   eventType String   @map("event_type")
-  inApp     Boolean  @map("in_app")
+  inApp     Boolean? @map("in_app")
+  email     Boolean?
+  sms       Boolean?
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, eventType])
   @@map("notification_preferences")
+}
+
+/// Where a user gets texts. Email goes to the address they sign in with.
+model NotificationContact {
+  userId    String   @id @map("user_id") @db.Uuid
+  /// With the country code: "+12125550142".
+  phone     String?
+  /// IANA name, such as "America/Chicago". We send no texts at night.
+  timeZone  String   @map("time_zone")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_contacts")
+}
+
+enum MessageChannel {
+  email
+  sms
+
+  @@map("message_channel")
+}
+
+enum MessageStatus {
+  queued
+  sent
+  failed
+
+  @@map("message_status")
+}
+
+/// Emails and texts. A queued row is also the queue: the `messages` job sends what is due.
+/// Has no foreign keys, like the audit log: it says what we sent, whatever happened since.
+model OutboundMessage {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channel    MessageChannel
+  status     MessageStatus  @default(queued)
+  /// An email address or a phone number.
+  recipient  String
+  /// Which text it is, such as "shipment.exception".
+  template   String
+  subject    String?
+  /// Erased after sending when `secret` is set.
+  body       String?
+  /// The body holds something only the recipient may see, such as a password link.
+  secret     Boolean        @default(false)
+  /// Set for texts, which wait until the night is over there.
+  timeZone   String?        @map("time_zone")
+  userId     String?        @map("user_id") @db.Uuid
+  customerId String?        @map("customer_id") @db.Uuid
+  attempts   Int            @default(0)
+  lastError  String?        @map("last_error")
+  sendAt     DateTime       @default(now()) @map("send_at") @db.Timestamptz(3)
+  sentAt     DateTime?      @map("sent_at") @db.Timestamptz(3)
+  /// What the provider calls this message.
+  providerId String?        @map("provider_id")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([recipient, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("outbound_messages")
 }
