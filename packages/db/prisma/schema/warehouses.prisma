@@ -17,6 +17,15 @@ enum StockMovementKind {
   @@map("stock_movement_kind")
 }
 
+enum ReceiptStatus {
+  expected
+  arrived
+  counting
+  completed
+
+  @@map("receipt_status")
+}
+
 model Warehouse {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code      String   @unique
@@ -28,7 +37,8 @@ model Warehouse {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  bins Bin[]
+  bins     Bin[]
+  receipts InboundReceipt[]
 
   @@map("warehouses")
 }
@@ -41,9 +51,10 @@ model Bin {
   kind        BinKind
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id])
+  warehouse   Warehouse        @relation(fields: [warehouseId], references: [id])
   stockLevels StockLevel[]
   movements   StockMovement[]
+  receipts    InboundReceipt[]
 
   @@unique([warehouseId, code])
   @@map("bins")
@@ -58,9 +69,10 @@ model Sku {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  customer    Customer        @relation(fields: [customerId], references: [id])
-  stockLevels StockLevel[]
-  movements   StockMovement[]
+  customer     Customer             @relation(fields: [customerId], references: [id])
+  stockLevels  StockLevel[]
+  movements    StockMovement[]
+  receiptLines InboundReceiptLine[]
 
   @@unique([customerId, code])
   // Target of the foreign keys below, so stock cannot name another customer than its SKU.
@@ -84,6 +96,7 @@ model StockLevel {
   bin Bin @relation(fields: [binId], references: [id])
 
   @@unique([skuId, binId])
+  @@index([binId])
   @@map("stock_levels")
 }
 
@@ -112,4 +125,51 @@ model StockMovement {
 
   @@index([skuId, id])
   @@map("stock_movements")
+}
+
+/// Goods that a customer sends to a warehouse. They become stock when it is completed.
+model InboundReceipt {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference   String        @unique @default(dbgenerated("next_receipt_reference()"))
+  customerId  String        @map("customer_id") @db.Uuid
+  warehouseId String        @map("warehouse_id") @db.Uuid
+  status      ReceiptStatus @default(expected)
+  customerRef String?       @map("customer_ref")
+  /// A day in the time zone of the warehouse.
+  expectedOn  DateTime?     @map("expected_on") @db.Date
+  /// Set from the arrival on.
+  dockBinId   String?       @map("dock_bin_id") @db.Uuid
+  arrivedAt   DateTime?     @map("arrived_at") @db.Timestamptz(3)
+  completedAt DateTime?     @map("completed_at") @db.Timestamptz(3)
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer  Customer             @relation(fields: [customerId], references: [id])
+  warehouse Warehouse            @relation(fields: [warehouseId], references: [id])
+  dockBin   Bin?                 @relation(fields: [dockBinId], references: [id])
+  lines     InboundReceiptLine[]
+
+  // Target of the foreign key of the lines.
+  @@unique([id, customerId])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([warehouseId, status, createdAt(sort: Desc)])
+  @@map("inbound_receipts")
+}
+
+/// Both foreign keys cover the customer, so a receipt cannot list the SKU of another one.
+model InboundReceiptLine {
+  receiptId        String @map("receipt_id") @db.Uuid
+  skuId            String @map("sku_id") @db.Uuid
+  customerId       String @map("customer_id") @db.Uuid
+  /// 0 when it came without being announced.
+  expectedQuantity Int    @map("expected_quantity")
+  /// Null until somebody has counted it.
+  countedQuantity  Int?   @map("counted_quantity")
+
+  receipt InboundReceipt @relation(fields: [receiptId, customerId], references: [id, customerId])
+  sku     Sku            @relation(fields: [skuId, customerId], references: [id, customerId])
+
+  @@id([receiptId, skuId])
+  @@map("inbound_receipt_lines")
 }

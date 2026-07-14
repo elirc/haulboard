@@ -23,6 +23,7 @@ model Customer {
   shipments Shipment[]
   skus      Sku[]
   rateCards RateCard[]
+  receipts  InboundReceipt[]
 
   @@map("customers")
 }
