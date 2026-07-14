@@ -29,6 +29,7 @@ model User {
 
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  notificationContact     NotificationContact?
 
   @@index([customerId])
   @@map("users")
