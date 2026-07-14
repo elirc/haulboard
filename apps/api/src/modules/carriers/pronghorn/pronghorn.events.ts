@@ -9,7 +9,8 @@ export const pronghornEventSchema = z.object({
   // Not an enum: a status that Pronghorn adds later must not break the others.
   status: z.string().min(1),
   occurredAt: z.iso.datetime({ offset: true }),
-  location: z.object({ city: z.string(), region: z.string() }).nullish(),
+  // The status matters more than the place, so a strange place does not cost us the event.
+  location: z.object({ city: z.string(), region: z.string() }).nullish().catch(null),
 });
 export type PronghornEvent = z.infer<typeof pronghornEventSchema>;
 

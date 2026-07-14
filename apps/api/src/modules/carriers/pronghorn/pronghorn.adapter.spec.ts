@@ -54,9 +54,19 @@ describe('something new at Pronghorn', () => {
   });
 
   it('skips an event that it cannot read, and keeps the others', async () => {
-    const broken = { ...event, eventId: 'pxe_0', location: { city: 'Denver' } };
+    const broken = { ...event, eventId: 'pxe_0', occurredAt: 'yesterday' };
     answer = { events: [broken, event] };
     const events = await pronghorn.fetchTracking(['PX123456789']);
     expect(events.map(({ key }) => key)).toEqual(['pxe_1']);
   });
+
+  it.each([{ city: 'Denver' }, 'Denver, CO', 80202])(
+    'keeps the status when the location is %j',
+    async (location) => {
+      answer = { events: [{ ...event, status: 'DELIVERED', location }] };
+      expect(await pronghorn.fetchTracking(['PX123456789'])).toMatchObject([
+        { key: 'pxe_1', status: 'delivered', city: null, region: null },
+      ]);
+    },
+  );
 });
