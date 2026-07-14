@@ -29,6 +29,7 @@ model Customer {
   charges   Charge[]
   invoices  Invoice[]
   orders    Order[]
+  apiKeys   ApiKey[]
 
   @@map("customers")
 }
