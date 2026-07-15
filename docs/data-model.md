@@ -177,9 +177,15 @@ stays, no price comes from it, and its days are free for the right card. From it
 day on, a card counts. So let new prices start tomorrow or later, or a mistake stays
 until midnight UTC.
 
-A charge belongs to one customer, usually for one shipment (storage has none), and has a type (`base`, `fuel`, `accessorial`,
-`storage`, `adjustment`). An invoice collects uninvoiced charges for a period. An
-issued invoice never changes; corrections are new charges.
+**Charges.** A charge belongs to one customer, usually for one shipment (storage has
+none), and has a type: `base`, `fuel`, `accessorial`, `storage`, `adjustment` or
+`cancellation`. A delivery creates `base` and `fuel`, a cancellation after the label
+was bought creates `cancellation`, and a unique index allows each of these once per
+shipment. `base` and `fuel` add up to the price agreed at booking, if there was one.
+Charges never change. A correction is a new `adjustment`, below zero for a credit.
+
+An invoice collects uninvoiced charges for a period, by `incurred_at`. That is when the
+service happened, not when we heard about it. An issued invoice never changes either.
 
 ## Expected volume
 

@@ -65,6 +65,9 @@ every consumer has moved.
 - **Delivered twice.** A dispatcher can reopen a delivered shipment, so
   `shipment.delivered` can be published twice for real. Billing creates a
   shipment's delivery charges once.
+- **Billing looks at the shipment as it is now.** If a delivered shipment was reopened
+  before billing got to the event, nothing is charged, and the next delivery counts. A
+  cancelled shipment costs a fee when one of its legs has a tracking number.
 - **Stops.** `kind` is `pickup` or `delivery`.
 
 ### Which events become notifications
