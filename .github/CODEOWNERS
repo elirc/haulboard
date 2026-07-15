@@ -40,6 +40,7 @@
 # Sofia Marchetti
 /apps/api/src/modules/webhooks/           @elirc
 /apps/api/src/modules/notifications/      @elirc
+/apps/api/src/modules/messages/           @elirc
 
 # Leo Fontaine
 /apps/api/src/modules/billing/            @elirc
