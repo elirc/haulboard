@@ -17,6 +17,12 @@ import { CustomersService } from '../customers/customers.service';
 import { ShipmentStatusService } from './shipment-status.service';
 import { detailFields, summaryFields, toDetail, toSummary } from './shipment-views';
 
+/** What was agreed before the shipment existed, when it comes from a quote. */
+export type AgreedTerms = Pick<
+  Prisma.ShipmentUncheckedCreateInput,
+  'quoteId' | 'priceCents' | 'currency' | 'promisedAt'
+>;
+
 @Injectable()
 export class ShipmentsService {
   constructor(
@@ -31,7 +37,12 @@ export class ShipmentsService {
   }
 
   /** For modules that create a shipment together with something of their own. */
-  async createIn(tx: Tx, caller: Caller, input: CreateShipmentInput): Promise<Shipment> {
+  async createIn(
+    tx: Tx,
+    caller: Caller,
+    input: CreateShipmentInput,
+    terms: AgreedTerms = {},
+  ): Promise<Shipment> {
     const customer = await this.customers.requireActive(
       customerForWrite(caller, input.customerId),
       tx,
@@ -46,6 +57,7 @@ export class ShipmentsService {
         customerRef: input.customerRef,
         createdById: caller.kind === 'user' ? caller.actorId : null,
         parcels: { create: input.parcels },
+        ...terms,
       },
     });
     await this.status.start(tx, caller, shipment);

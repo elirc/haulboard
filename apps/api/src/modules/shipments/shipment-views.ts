@@ -42,7 +42,7 @@ type SummaryRow = Prisma.ShipmentGetPayload<{ select: typeof summaryFields }>;
 type DetailRow = Prisma.ShipmentGetPayload<{ select: typeof detailFields }>;
 
 /** Addresses were checked with `addressSchema` when they were written. */
-const addressOf = (value: Prisma.JsonValue): Address => value as unknown as Address;
+export const addressOf = (value: Prisma.JsonValue): Address => value as unknown as Address;
 
 export function placeOf(value: Prisma.JsonValue): EventPlace {
   const { city, region, postalCode, country } = addressOf(value);
