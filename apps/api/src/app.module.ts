@@ -5,6 +5,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { CarriersModule } from './modules/carriers/carriers.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OpsModule } from './modules/ops/ops.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
@@ -21,6 +22,7 @@ import { PlatformModule } from './platform/platform.module';
     CarriersModule,
     CustomersModule,
     IdentityModule,
+    MessagesModule,
     NotificationsModule,
     OpsModule,
     ShipmentsModule,
