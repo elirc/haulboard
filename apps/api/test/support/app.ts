@@ -9,6 +9,7 @@ import { configureHttp } from '../../src/bootstrap';
 import { JobQueue } from '../../src/platform/jobs/job-queue';
 import type { MemoryJobQueue } from '../../src/platform/jobs/memory-job-queue';
 import { ProcessorRegistry } from '../../src/platform/jobs/processor-registry';
+import { EventConsumers } from '../../src/platform/outbox/event-consumers';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
 
 const PASSWORD = 'correct horse battery staple';
@@ -40,8 +41,16 @@ export interface TestClient {
   delete(url: string): request.Test;
 }
 
+export interface TestAppOptions {
+  /**
+   * The event consumers that take part, by name. All of them when left out. Name yours when
+   * your events are made up, for example about a shipment that is not in the database.
+   */
+  consumers?: string[];
+}
+
 /** The whole application against a real database, with jobs held in memory. */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp({ consumers }: TestAppOptions = {}): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({
     rawBody: true,
@@ -50,6 +59,11 @@ export async function createTestApp(): Promise<TestApp> {
   configureHttp(app);
   await app.init();
   await app.get(ProcessorRegistry).startAll();
+  if (consumers) {
+    const registry = app.get(EventConsumers);
+    const everyone = registry.interestedIn.bind(registry);
+    registry.interestedIn = (type) => everyone(type).filter((name) => consumers.includes(name));
+  }
 
   const prisma = app.get(PrismaService).client;
   const jobs = app.get<MemoryJobQueue>(JobQueue);
@@ -57,6 +71,12 @@ export async function createTestApp(): Promise<TestApp> {
   for (const id of ['pronghorn', 'tidewater', 'kestrel', 'own_fleet']) {
     await prisma.carrier.upsert({ where: { id }, create: { id, name: id }, update: {} });
   }
+
+  // Test files run one after the other. What an earlier one left in the outbox is not ours.
+  await prisma.outboxEvent.updateMany({
+    where: { publishedAt: null },
+    data: { publishedAt: new Date() },
+  });
 
   const settle: TestApp['settle'] = async ({ allowFailures = false } = {}) => {
     const failedBefore = jobs.failed.length;

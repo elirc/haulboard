@@ -13,7 +13,7 @@ type ShipmentEvent = {
 describe('notifications', () => {
   let t: TestApp;
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ consumers: ['notifications'] });
   });
   afterAll(() => t.close());
 

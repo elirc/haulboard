@@ -30,12 +30,14 @@ export async function bookedShipment(
   carrierIds: string[] = ['pronghorn'],
 ): Promise<{ id: string; reference: string; legIds: string[] }> {
   const caller = systemContext('test');
-  const { origin, destination } = shipmentBody();
+  const { origin, destination, parcels } = shipmentBody();
   const { id, reference } = await t.prisma.shipment.create({
     data: {
       customerId,
       origin,
       destination,
+      priceCents: 2500,
+      parcels: { create: parcels },
       legs: {
         create: carrierIds.map((carrierId, index) => ({
           carrierId,
