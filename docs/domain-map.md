@@ -14,7 +14,8 @@ for its tables.
 | Tracking | `tracking` | tracking events, webhook receipts, public tracking links | shipments, carriers |
 | Customer webhooks | `webhooks` | subscriptions, deliveries, dead letters | customers |
 | Billing | `billing` | rate cards, charges, invoices, payments | customers, shipments |
-| Notifications | `notifications` | notifications, preferences, outbound messages | identity |
+| Notifications | `notifications` | notifications, preferences, phone numbers for texts | identity, messages |
+| Messages | `messages` | outbound messages (email and SMS) | none |
 | Reporting | `reporting` | daily rollups | reads all |
 | Audit | `audit` | audit log | identity |
 | Public API | `public-api` | API keys, idempotency keys | shipments, tracking |
@@ -24,6 +25,7 @@ flowchart TD
   Identity --> Customers
   Identity --> Notifications
   Identity --> Audit
+  Messages --> Notifications
   Customers --> Shipments
   Carriers --> Shipments
   Pricing[Billing: prices] --> Shipments

@@ -73,22 +73,41 @@ every consumer has moved.
 
 ### Which events become notifications
 
-The `notifications` consumer writes one in-app notification per person:
+The `notifications` consumer tells each person in the app, by email or by text:
 
 | Event | Who | On by default |
 | --- | --- | --- |
-| `shipment.booked` | users of the account | yes |
-| `shipment.status_changed`, for the steps between booking and delivery | users of the account | no |
-| `shipment.delivered` | users of the account | yes |
-| `shipment.exception` | users of the account, and every dispatcher | yes |
-| `shipment.cancelled` | users of the account | yes |
+| `shipment.booked` | users of the account | in the app |
+| `shipment.status_changed`, for the steps between booking and delivery | users of the account | nothing |
+| `shipment.delivered` | users of the account | in the app |
+| `shipment.exception` | users of the account | in the app, email |
+| `shipment.exception` | every dispatcher | in the app |
+| `shipment.cancelled` | users of the account | in the app |
 
 Customers read the `reason` of an exception or a cancellation word for word, so it
 has to be a sentence and not a carrier code.
 
-People can change each of these for themselves. Disabled users get nothing. The
+People can change each of these for themselves. Texts are never on by default and
+need a phone number. Disabled users get nothing. The
 table is `NOTIFICATION_RULES` in `packages/contracts/src/notifications.ts`. The
 consumer does not listen yet to the other events that the catalogue lists for it.
+
+### Email and texts
+
+`MessagesService.queue(tx, messages)` saves emails and texts in `outbound_messages`,
+in the transaction of the change they are about. Any module may call it. The
+`messages` job looks every two seconds for rows that are due:
+
+- A failed try is repeated after 1 minute, then 2, 4, 8 and so on, with jitter. After
+  8 tries, a little over two hours, the message is `failed`. A recipient that the
+  provider rejects fails at once.
+- Texts are not sent between 21:00 and 08:00 where the recipient is.
+- A message can go out twice if a worker stops between sending it and saving that. The
+  provider gets the same message id on every try, so that it can drop the second one.
+
+Nothing leaves the machine: the provider is a mock that writes a log line. Set
+`MESSAGE_FAILURES` to `flaky` or `down` to see retries. Admins find every message, its
+tries and its last error under `GET /api/admin/messages`.
 
 ## What customers can subscribe to
 
@@ -120,6 +139,6 @@ Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
 | `carrier-polling` | repeatable job | Polls carriers that have no webhooks |
 | `inbound-webhooks` | API | Processes stored carrier webhook receipts |
 | `webhook-delivery` | events | Sends customer webhooks |
-| `messages` | notifications | Mock email and SMS |
+| `messages` | repeatable job | Sends the emails and texts that are due |
 | `rollups` | repeatable job | Daily reporting figures |
 | `housekeeping` | repeatable job | Deletes old rows once a day. See [the data model](data-model.md#what-we-delete) |
