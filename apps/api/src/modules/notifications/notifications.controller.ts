@@ -1,9 +1,12 @@
 import {
   markAllReadSchema,
+  notificationContactSchema,
   notificationPreferenceSchema,
   notificationQuerySchema,
   notificationTypeSchema,
   type MarkAllReadInput,
+  type NotificationContact,
+  type NotificationContactInput,
   type NotificationItem,
   type NotificationPreferenceInput,
   type NotificationPreferenceItem,
@@ -17,6 +20,7 @@ import type { AuthContext } from '../../platform/auth/auth-context';
 import { Auth } from '../../platform/auth/decorators';
 import { IdPipe } from '../../platform/http/id.pipe';
 import { ZodPipe } from '../../platform/http/zod.pipe';
+import { NotificationContactsService } from './contacts.service';
 import { InboxService } from './inbox.service';
 import { NotificationPreferencesService } from './preferences.service';
 
@@ -26,6 +30,7 @@ export class NotificationsController {
   constructor(
     private readonly inbox: InboxService,
     private readonly preferences: NotificationPreferencesService,
+    private readonly contacts: NotificationContactsService,
   ) {}
 
   @Get()
@@ -73,5 +78,18 @@ export class NotificationsController {
     @Body(new ZodPipe(notificationPreferenceSchema)) input: NotificationPreferenceInput,
   ): Promise<NotificationPreferenceItem> {
     return this.preferences.set(auth, type, input);
+  }
+
+  @Get('contact')
+  getContact(@Auth() auth: AuthContext): Promise<NotificationContact> {
+    return this.contacts.get(auth);
+  }
+
+  @Put('contact')
+  setContact(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(notificationContactSchema)) input: NotificationContactInput,
+  ): Promise<NotificationContact> {
+    return this.contacts.set(auth, input);
   }
 }

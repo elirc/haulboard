@@ -6,18 +6,23 @@ import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 export type UserGroup =
   { role: 'customer'; customerId: string } | { role: Exclude<Role, 'customer'> };
 
+export interface DirectoryUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /** What other modules may ask about users, so that they do not read our tables. */
 @Injectable()
 export class UserDirectoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Ids of the users in the group who can still sign in. */
-  async activeUserIds(tx: Tx, group: UserGroup): Promise<string[]> {
-    const users = await tx.user.findMany({
+  /** The users in the group who are not disabled. */
+  async activeUsers(tx: Tx, group: UserGroup): Promise<DirectoryUser[]> {
+    return tx.user.findMany({
       where: { ...group, disabledAt: null },
-      select: { id: true },
+      select: { id: true, name: true, email: true },
     });
-    return users.map((user) => user.id);
   }
 
   /** Names and accounts by user id, also of disabled users. For modules that only stored an id. */
