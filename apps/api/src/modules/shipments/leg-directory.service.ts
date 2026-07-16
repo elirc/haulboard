@@ -1,5 +1,7 @@
+import type { Address, CustomerRef, ShipmentStatus } from '@haulboard/contracts';
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../platform/prisma/prisma.service';
+import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
+import { addressOf } from './shipment-views';
 
 /** Where a carrier's parcel belongs. */
 export interface LegOfParcel {
@@ -8,12 +10,26 @@ export interface LegOfParcel {
   customerId: string;
 }
 
-/** Finds legs for modules that hear from carriers. They know a tracking number and no more. */
+/** What other modules need to know about a leg. */
+export interface LegRef {
+  id: string;
+  status: ShipmentStatus;
+  carrier: { id: string; name: string };
+  origin: Address;
+  destination: Address;
+  shipment: { id: string; reference: string };
+  customer: CustomerRef;
+}
+
+/** Finds legs for other modules, so that they do not read our tables. */
 @Injectable()
 export class LegDirectoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Across all accounts, so do not show the result to a user without a check. */
+  /**
+   * For modules that hear from carriers, and know a tracking number and no more. It looks
+   * across all accounts, so do not show the result to a user without a check.
+   */
   async findByTrackingNumber(
     carrierId: string,
     trackingNumber: string,
@@ -24,5 +40,41 @@ export class LegDirectoryService {
     });
     if (!leg) return null;
     return { legId: leg.id, shipmentId: leg.shipmentId, customerId: leg.shipment.customerId };
+  }
+
+  /**
+   * Legs by id, for modules that only stored the id. It does not check who is asking:
+   * only pass ids from rows that the caller may see, or ask for staff.
+   */
+  async refs(ids: readonly string[], db: Tx = this.prisma.client): Promise<Map<string, LegRef>> {
+    const legs = await db.shipmentLeg.findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      select: {
+        id: true,
+        status: true,
+        origin: true,
+        destination: true,
+        carrier: { select: { id: true, name: true } },
+        shipment: {
+          select: {
+            id: true,
+            reference: true,
+            customer: { select: { id: true, code: true, name: true } },
+          },
+        },
+      },
+    });
+    return new Map(
+      legs.map(({ shipment: { customer, ...shipment }, ...leg }) => [
+        leg.id,
+        {
+          ...leg,
+          origin: addressOf(leg.origin),
+          destination: addressOf(leg.destination),
+          shipment,
+          customer,
+        },
+      ]),
+    );
   }
 }

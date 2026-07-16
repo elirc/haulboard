@@ -35,4 +35,17 @@ export class UserDirectoryService {
     });
     return new Map(users.map(({ id, ...user }) => [id, user]));
   }
+
+  /** Which of these users can still sign in and have this role. */
+  async withRole(
+    role: Role,
+    ids: readonly string[],
+    db: Tx = this.prisma.client,
+  ): Promise<Set<string>> {
+    const users = await db.user.findMany({
+      where: { id: { in: [...ids] }, role, disabledAt: null },
+      select: { id: true },
+    });
+    return new Set(users.map(({ id }) => id));
+  }
 }
