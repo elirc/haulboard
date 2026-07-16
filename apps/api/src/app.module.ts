@@ -8,6 +8,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OpsModule } from './modules/ops/ops.module';
+import { PublicApiModule } from './modules/public-api/public-api.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
@@ -26,6 +27,7 @@ import { PlatformModule } from './platform/platform.module';
     MessagesModule,
     NotificationsModule,
     OpsModule,
+    PublicApiModule,
     ShipmentsModule,
     TrackingModule,
     WarehousesModule,
