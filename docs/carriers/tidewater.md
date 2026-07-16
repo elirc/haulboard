@@ -21,6 +21,8 @@ includes label downloads: check that the `Content-Type` is `application/pdf`.
 </RateResponse>
 ```
 
+We sell `LTL-STD` as `economy` and `LTL-PRI` as `standard`.
+
 ```xml
 <BookingRequest reference="SHP-00012345-1" rateCode="LTL-STD">
   <!-- Origin, Destination and Handling, as in RateRequest -->
