@@ -1,5 +1,8 @@
 import type { BinKind } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
+import { StockService, type StockLine } from '../../src/modules/warehouses/stock.service';
+import { systemContext } from '../../src/platform/auth/auth-context';
+import { PrismaService } from '../../src/platform/prisma/prisma.service';
 import type { TestApp } from '../support/app';
 
 export const uniqueCode = (prefix: string): string =>
@@ -33,6 +36,21 @@ export async function createBin(
 
 export async function createSku(t: TestApp, customerId: string): Promise<{ id: string }> {
   return t.prisma.sku.create({ data: { customerId, code: uniqueCode('SKU'), name: 'Test item' } });
+}
+
+/** Stock for tests that start after receiving. */
+export async function putInStock(t: TestApp, ...lines: StockLine[]): Promise<void> {
+  const caller = systemContext('test');
+  await t.app
+    .get(PrismaService)
+    .transaction((tx) => t.app.get(StockService).receive(tx, { caller, lines }));
+}
+
+export async function onHandIn(t: TestApp, skuId: string, binId: string): Promise<number> {
+  const level = await t.prisma.stockLevel.findUnique({
+    where: { skuId_binId: { skuId, binId } },
+  });
+  return level?.onHand ?? 0;
 }
 
 /** The promise that `stock_levels` and `stock_movements` make to each other. */
