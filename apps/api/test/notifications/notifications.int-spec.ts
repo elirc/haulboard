@@ -62,6 +62,12 @@ describe('notifications', () => {
     return body.items.filter((item: { subject: { id: string } }) => item.subject.id === shipmentId);
   };
 
+  const messagesTo = (user: TestClient) =>
+    t.prisma.outboundMessage.findMany({
+      where: { userId: user.userId },
+      orderBy: { channel: 'asc' },
+    });
+
   describe('who hears about a shipment', () => {
     it('tells every active user of the account and nobody from another one', async () => {
       const [ours, theirs] = [await t.createCustomer(), await t.createCustomer()];
@@ -147,13 +153,88 @@ describe('notifications', () => {
     it('ignores an event that arrives a second time', async () => {
       const { id } = await t.createCustomer();
       const user = await t.as('customer', id);
-      const shipmentId = await publish(id, booked);
+      const shipmentId = await publish(id, exception);
 
       const job = t.jobs.completed.findLast((done) => done.queue === QUEUE);
       await t.jobs.add(QUEUE, job!.name, job!.data, { jobId: `again-${randomUUID()}` });
       await t.settle();
 
       expect(await received(user, shipmentId)).toHaveLength(1);
+      expect(await messagesTo(user)).toHaveLength(1);
+    });
+  });
+
+  describe('email and texts', () => {
+    const phone = '+12125550142';
+    const timeZone = 'America/New_York';
+
+    it('emails customers about a problem, and leaves the mailbox of dispatchers alone', async () => {
+      const { id } = await t.createCustomer();
+      const customer = await t.as('customer', id);
+      const dispatcher = await t.as('dispatcher');
+
+      await publish(id, delivered);
+      const shipmentId = await publish(id, exception);
+
+      const [email, ...others] = await messagesTo(customer);
+      expect(others).toEqual([]);
+      expect(email).toMatchObject({
+        channel: 'email',
+        recipient: customer.email,
+        template: 'shipment.exception',
+        subject: 'SHP-1 ran into a problem',
+        customerId: id,
+      });
+      expect(email?.body).toContain('Nobody at the address');
+      expect(email?.body).toContain(`/shipments/${shipmentId}`);
+      expect(await messagesTo(dispatcher)).toEqual([]);
+    });
+
+    it('uses every channel that the user chose', async () => {
+      const { id } = await t.createCustomer();
+      const user = await t.as('customer', id);
+      await user.put('/api/notifications/contact', { phone, timeZone }).expect(200);
+      const chosen = { inApp: false, email: true, sms: true };
+      await user.put('/api/notifications/preferences/shipment.delivered', chosen).expect(200);
+
+      const shipmentId = await publish(id, delivered);
+
+      expect(await received(user, shipmentId)).toEqual([]);
+      const messages = await messagesTo(user);
+      expect(messages.map((message) => message.recipient)).toEqual([user.email, phone]);
+      expect(messages[1]).toMatchObject({
+        channel: 'sms',
+        body: 'Haulboard: SHP-1 was delivered.',
+        timeZone,
+      });
+    });
+
+    it('asks for a phone number before texts, and stops when it is removed', async () => {
+      const { id } = await t.createCustomer();
+      const user = await t.as('customer', id);
+      const preference = '/api/notifications/preferences/shipment.booked';
+      const { body } = await user.put(preference, { sms: true }).expect(422);
+      expect(body.error.message).toBe('Add a phone number before you turn on texts');
+
+      await user.put('/api/notifications/contact', { phone, timeZone }).expect(200);
+      await user.put(preference, { sms: true }).expect(200);
+      await publish(id, booked);
+      expect(await messagesTo(user)).toHaveLength(1);
+
+      await user.put('/api/notifications/contact', { phone: null, timeZone }).expect(200);
+      await publish(id, booked);
+      expect(await messagesTo(user)).toHaveLength(1);
+    });
+
+    it('checks the phone number and the time zone', async () => {
+      const user = await t.as('customer', (await t.createCustomer()).id);
+      const url = '/api/notifications/contact';
+      expect((await user.get(url).expect(200)).body).toEqual({ phone: null, timeZone: null });
+
+      await user.put(url, { phone: '212-555-0142', timeZone }).expect(422);
+      await user.put(url, { phone, timeZone: 'Mars/Base' }).expect(422);
+      await user.put(url, { phone, timeZone }).expect(200);
+      expect((await user.get(url).expect(200)).body).toEqual({ phone, timeZone });
     });
   });
 
@@ -162,15 +243,17 @@ describe('notifications', () => {
       const { id } = await t.createCustomer();
       const customer = await (await t.as('customer', id)).get('/api/notifications/preferences');
       expect(customer.body.items).toEqual([
-        { type: 'shipment.booked', inApp: true },
-        { type: 'shipment.status_changed', inApp: false },
-        { type: 'shipment.delivered', inApp: true },
-        { type: 'shipment.exception', inApp: true },
-        { type: 'shipment.cancelled', inApp: true },
+        { type: 'shipment.booked', inApp: true, email: false, sms: false },
+        { type: 'shipment.status_changed', inApp: false, email: false, sms: false },
+        { type: 'shipment.delivered', inApp: true, email: false, sms: false },
+        { type: 'shipment.exception', inApp: true, email: true, sms: false },
+        { type: 'shipment.cancelled', inApp: true, email: false, sms: false },
       ]);
 
       const dispatcher = await (await t.as('dispatcher')).get('/api/notifications/preferences');
-      expect(dispatcher.body.items).toEqual([{ type: 'shipment.exception', inApp: true }]);
+      expect(dispatcher.body.items).toEqual([
+        { type: 'shipment.exception', inApp: true, email: false, sms: false },
+      ]);
     });
 
     it('follows what each user chose, without affecting a colleague', async () => {
@@ -188,6 +271,20 @@ describe('notifications', () => {
       expect(await received(changed, second)).toHaveLength(1);
       expect(await received(untouched, first)).toHaveLength(1);
       expect(await received(untouched, second)).toHaveLength(0);
+    });
+
+    it('changes one channel and leaves the others as they are', async () => {
+      const user = await t.as('customer', (await t.createCustomer()).id);
+      const url = '/api/notifications/preferences/shipment.exception';
+      await user.put(url, { inApp: false }).expect(200);
+      const { body } = await user.put(url, { email: false }).expect(200);
+      expect(body).toEqual({
+        type: 'shipment.exception',
+        inApp: false,
+        email: false,
+        sms: false,
+      });
+      await user.put(url, {}).expect(422);
     });
 
     it('refuses types that the role never receives, and unknown ones', async () => {
