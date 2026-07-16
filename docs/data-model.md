@@ -156,13 +156,19 @@ name, time).
 ## Billing, notifications and the rest
 
 `rate_cards`, `rate_card_lines`, `charges`, `invoices`, `invoice_lines`,
-`payments`, `notifications`, `notification_preferences`, `outbound_messages`,
+`payments`, `notifications`, `notification_preferences`, `notification_contacts`,
+`outbound_messages`,
 `api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
 `daily_warehouse_stats`, `feature_flags`.
 
 A notification belongs to one user, not to an account, and is read by `user_id`.
 `notification_preferences` holds only what someone changed; the defaults are in
-`packages/contracts`.
+`packages/contracts`. `notification_contacts` holds the phone number and time zone
+that someone gave us for texts.
+
+`outbound_messages` has one row per email or text and is also the queue for them:
+the `messages` job sends the rows whose `send_at` has passed. Rows with `secret` set
+lose their body once they are sent.
 
 **Rate cards.** A card belongs to one customer, or to nobody: that is the default
 card, used by every customer without a card of their own. `valid_from` and
