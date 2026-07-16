@@ -67,10 +67,10 @@ docs/             You are here
 
 A customer books a shipment:
 
-1. `POST /api/shipments` arrives. The session guard resolves the user, the role
+1. `POST /api/quotes/:id/book` arrives. The session guard resolves the user, the role
    guard checks the permission, and the tenant context records which customer
    accounts the caller may see.
-2. `ShipmentsService` validates the quote and writes the shipment, its legs and a
+2. `QuotesService` locks and checks the quote, and writes the shipment, its leg and a
    `shipment.booked` row in `outbox_events`, all in one transaction.
 3. The outbox relay in the worker picks the row up and enqueues one job per
    interested consumer: labels, customer webhooks, notifications, audit.
