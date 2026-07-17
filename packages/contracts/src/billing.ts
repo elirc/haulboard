@@ -118,3 +118,59 @@ export interface PriceBreakdown {
   /** In the order of the request. */
   parcels: { billableWeightLb: number; priceCents: number }[];
 }
+
+export const CHARGE_TYPES = [
+  'base',
+  'fuel',
+  'accessorial',
+  'storage',
+  'adjustment',
+  'cancellation',
+] as const;
+export type ChargeType = (typeof CHARGE_TYPES)[number];
+
+/** `GET /api/billing/charges`, latest first. */
+export const chargeQuerySchema = offsetPageQuerySchema
+  .extend({
+    customerId: z.uuid().optional(),
+    shipmentId: z.uuid().optional(),
+    type: z.enum(CHARGE_TYPES).optional(),
+  })
+  .refine((query) => query.customerId !== undefined || query.shipmentId !== undefined, {
+    path: ['customerId'],
+    message: 'Choose a customer or a shipment',
+  });
+export type ChargeQuery = z.infer<typeof chargeQuerySchema>;
+
+/** `POST /api/billing/shipments/:id/charges`. The other types are not made by hand. */
+export const addChargeSchema = z
+  .object({
+    type: z.enum(['accessorial', 'adjustment']),
+    /** The customer reads this on the invoice: "Liftgate at delivery". */
+    description: z.string().trim().min(1).max(200),
+    /** An adjustment below zero is a credit. */
+    amountCents: z.number().int().min(-10_000_000).max(10_000_000),
+  })
+  .refine(
+    ({ type, amountCents }) => amountCents > 0 || (type === 'adjustment' && amountCents < 0),
+    {
+      path: ['amountCents'],
+      message: 'Use an amount above zero. Only an adjustment can be a credit',
+    },
+  );
+export type AddChargeInput = z.infer<typeof addChargeSchema>;
+
+export interface ChargeView {
+  id: string;
+  customerId: string;
+  /** Null for storage. */
+  shipmentId: string | null;
+  type: ChargeType;
+  description: string;
+  /** Below zero for a credit. */
+  amountCents: number;
+  currency: string;
+  /** When the service happened, which decides the invoice it goes on. */
+  incurredAt: string;
+  createdAt: string;
+}

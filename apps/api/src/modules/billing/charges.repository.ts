@@ -1,3 +1,4 @@
+import type { OffsetPageQuery } from '@haulboard/contracts';
 import type { Charge, ChargeType, Prisma } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
@@ -16,6 +17,23 @@ export interface NewCharge {
 @Injectable()
 export class ChargesRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Latest first. */
+  async findPage(
+    where: Prisma.ChargeWhereInput,
+    { page, pageSize }: OffsetPageQuery,
+  ): Promise<{ rows: Charge[]; total: number }> {
+    const [rows, total] = await Promise.all([
+      this.prisma.client.charge.findMany({
+        where,
+        orderBy: [{ incurredAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.client.charge.count({ where }),
+    ]);
+    return { rows, total };
+  }
 
   add(charge: NewCharge, tx: Tx): Promise<Charge> {
     return tx.charge.create({ data: charge });

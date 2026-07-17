@@ -1,11 +1,16 @@
-import type { ShipmentDetail } from '@haulboard/contracts';
+import type { OffsetPage, ShipmentDetail } from '@haulboard/contracts';
 import { Injectable } from '@nestjs/common';
-import { systemContext } from '../../platform/auth/auth-context';
+import { AuditService } from '../../platform/audit/audit.service';
+import { systemContext, type AuthContext } from '../../platform/auth/auth-context';
+import { scopeToTenant } from '../../platform/auth/tenant';
 import { DomainError } from '../../platform/http/errors';
-import type { Tx } from '../../platform/prisma/prisma.service';
+import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { ShipmentsService } from '../shipments/shipments.service';
 import { splitAgreedPrice } from './agreed-price';
 import { ChargesRepository, type NewCharge } from './charges.repository';
+import type { AddChargeDto } from './dto/add-charge.dto';
+import { ChargeDto } from './dto/charge.dto';
+import type { ListChargesDto } from './dto/list-charges.dto';
 import { PricingService } from './pricing.service';
 
 const BILLING = systemContext('billing');
@@ -17,10 +22,53 @@ const CANCELLATION_FEE_CENTS = 1500;
 @Injectable()
 export class ChargesService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly charges: ChargesRepository,
     private readonly shipments: ShipmentsService,
     private readonly pricing: PricingService,
+    private readonly audit: AuditService,
   ) {}
+
+  async list(auth: AuthContext, filter: ListChargesDto): Promise<OffsetPage<ChargeDto>> {
+    const { customerId, shipmentId, type, page, pageSize } = filter;
+    const { rows, total } = await this.charges.findPage(
+      scopeToTenant(auth, { customerId, shipmentId, type }),
+      { page, pageSize },
+    );
+    return { items: rows.map((row) => ChargeDto.fromRow(row)), page, pageSize, total };
+  }
+
+  /** An accessorial charge or an adjustment, decided by a person. */
+  async add(auth: AuthContext, shipmentId: string, dto: AddChargeDto): Promise<ChargeDto> {
+    const shipment = await this.shipments.get(auth, shipmentId);
+    return this.prisma.transaction(async (tx) => {
+      const { type, description, amountCents } = dto;
+      const { currency } = shipment;
+      const charge = await this.charges.add(
+        {
+          customerId: shipment.customer.id,
+          shipmentId,
+          type,
+          description,
+          amountCents,
+          currency,
+          incurredAt: new Date(),
+        },
+        tx,
+      );
+      await this.audit.record(
+        auth,
+        {
+          action: 'charge.added',
+          entity: { type: 'charge', id: charge.id },
+          customerId: charge.customerId,
+          details: { shipmentId, type, description, amountCents, currency },
+        },
+        tx,
+      );
+      return ChargeDto.fromRow(charge);
+    });
+  }
 
   /**
    * Transport and fuel for a delivered shipment. Nothing if a dispatcher has reopened it
