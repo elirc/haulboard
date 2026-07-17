@@ -1,4 +1,4 @@
-import type { DomainEvent } from '@haulboard/contracts';
+import type { AddChargeInput, ChargeView, DomainEvent } from '@haulboard/contracts';
 import { randomInt, randomUUID } from 'node:crypto';
 import { BillingConsumer } from '../../src/modules/billing/billing.consumer';
 import {
@@ -7,7 +7,7 @@ import {
 } from '../../src/modules/shipments/shipment-status.service';
 import { systemContext, type Caller } from '../../src/platform/auth/auth-context';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
-import { createTestApp, type TestApp } from '../support/app';
+import { createTestApp, type TestApp, type TestClient } from '../support/app';
 import { bookedShipment } from '../support/shipments';
 
 /** "No currency" in ISO 4217, so there is no rate card for it, not even a default one. */
@@ -216,6 +216,103 @@ describe('charges', () => {
       await change({ shipmentId: id, to: 'cancelled' });
       await t.settle();
       expect(await charged(id)).toEqual(['base 1000', 'fuel 125']);
+    });
+  });
+
+  describe('by billing staff', () => {
+    let billing: TestClient;
+    beforeAll(async () => {
+      billing = await t.as('billing');
+    });
+
+    const add = (client: TestClient, shipmentId: string, body: object) =>
+      client.post(`/api/billing/shipments/${shipmentId}/charges`, body);
+    const liftgate: AddChargeInput = {
+      type: 'accessorial',
+      description: 'Liftgate at delivery',
+      amountCents: 4500,
+    };
+    const credit: AddChargeInput = {
+      type: 'adjustment',
+      description: 'Delivered a day late',
+      amountCents: -1000,
+    };
+
+    it('add extras and credits, with an audit row for each', async () => {
+      const { id: customerId } = await t.createCustomer();
+      const { id: shipmentId } = await booked(customerId);
+      const extra: ChargeView = (await add(billing, shipmentId, liftgate).expect(201)).body;
+      expect(extra).toMatchObject({ ...liftgate, customerId, shipmentId, currency: 'USD' });
+      const correction: ChargeView = (await add(billing, shipmentId, credit).expect(201)).body;
+      // The same extra again is allowed: a second visit costs a second time.
+      await add(billing, shipmentId, liftgate).expect(201);
+
+      expect(await charged(shipmentId)).toEqual([
+        'accessorial 4500',
+        'accessorial 4500',
+        'adjustment -1000',
+      ]);
+      const audit = await t.prisma.auditLog.findMany({
+        where: { entityType: 'charge', entityId: correction.id },
+      });
+      expect(audit).toMatchObject([
+        {
+          action: 'charge.added',
+          actorId: billing.userId,
+          customerId,
+          details: { ...credit, shipmentId, currency: 'USD' },
+        },
+      ]);
+    });
+
+    it('cannot add an amount or a type that makes no sense', async () => {
+      const { id } = await booked((await t.createCustomer()).id);
+      const wrong: object[] = [
+        { ...liftgate, amountCents: -4500 },
+        { ...liftgate, amountCents: 0 },
+        { ...liftgate, amountCents: 45.5 },
+        { ...credit, amountCents: 0 },
+        { ...liftgate, type: 'base' },
+        { ...liftgate, description: ' ' },
+      ];
+      for (const body of wrong) await add(billing, id, body).expect(422);
+      await add(billing, randomUUID(), liftgate).expect(404);
+      await add(billing, 'not-an-id', liftgate).expect(404);
+      expect(await charged(id)).toEqual([]);
+    });
+
+    it('list the charges of a customer or a shipment, latest first', async () => {
+      const [ours, theirs] = [await t.createCustomer(), await t.createCustomer()];
+      const [first, second] = [await booked(ours.id), await booked(ours.id)];
+      const other = await booked(theirs.id);
+      const ids: string[] = [];
+      for (const { id } of [first, second, first]) {
+        ids.unshift((await add(billing, id, liftgate).expect(201)).body.id);
+      }
+      await add(billing, other.id, credit).expect(201);
+
+      const list = async (query: string) =>
+        (await billing.get(`/api/billing/charges?${query}`).expect(200)).body;
+      const page = await list(`customerId=${ours.id}&pageSize=2`);
+      const rest = await list(`customerId=${ours.id}&pageSize=2&page=2`);
+      expect(page).toMatchObject({ page: 1, pageSize: 2, total: 3 });
+      expect([...page.items, ...rest.items].map((item: ChargeView) => item.id)).toEqual(ids);
+      expect((await list(`shipmentId=${second.id}`)).total).toBe(1);
+      expect((await list(`customerId=${ours.id}&type=adjustment`)).total).toBe(0);
+      expect((await list(`customerId=${ours.id}&shipmentId=${other.id}`)).total).toBe(0);
+
+      await billing.get('/api/billing/charges').expect(422);
+      await billing.get(`/api/billing/charges?customerId=${ours.id}&pageSize=101`).expect(422);
+    });
+
+    it('are the only ones who can, next to admins', async () => {
+      const { id: customerId } = await t.createCustomer();
+      const { id } = await booked(customerId);
+      for (const client of [await t.as('customer', customerId), await t.as('dispatcher')]) {
+        await client.get(`/api/billing/charges?shipmentId=${id}`).expect(403);
+        await add(client, id, credit).expect(403);
+      }
+      await add(await t.as('admin'), id, credit).expect(201);
     });
   });
 });
