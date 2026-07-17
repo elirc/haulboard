@@ -29,6 +29,7 @@ const shipment = (changes: Partial<ShipmentDetail> = {}): ShipmentDetail => ({
   createdAt: '2026-07-02T09:00:00.000Z',
   bookedAt: '2026-07-02T10:00:00.000Z',
   priceCents: 4_250,
+  fuelCents: 250,
   currency: 'USD',
   legs: [],
   parcels: [

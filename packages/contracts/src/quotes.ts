@@ -32,6 +32,8 @@ export interface QuoteOptionView {
   serviceLevel: ServiceLevel;
   /** For all parcels together, with fuel. */
   priceCents: number;
+  /** The part of `priceCents` that is fuel. */
+  fuelCents: number;
   currency: string;
   transitHours: number;
   /** What the carrier charges us. Only staff see it. */

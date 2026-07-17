@@ -20,7 +20,7 @@ import { detailFields, summaryFields, toDetail, toSummary } from './shipment-vie
 /** What was agreed before the shipment existed, when it comes from a quote. */
 export type AgreedTerms = Pick<
   Prisma.ShipmentUncheckedCreateInput,
-  'quoteId' | 'priceCents' | 'currency' | 'promisedAt'
+  'quoteId' | 'priceCents' | 'fuelCents' | 'currency' | 'promisedAt'
 >;
 
 @Injectable()

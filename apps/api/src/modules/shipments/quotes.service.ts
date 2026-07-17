@@ -63,6 +63,7 @@ export class QuotesService {
         costCents: offer.amountCents,
         costCurrency: offer.currency,
         priceCents: price.totalCents,
+        fuelCents: price.fuelCents,
         currency: price.currency,
         transitHours: offer.transitHours,
       };
@@ -139,6 +140,7 @@ export class QuotesService {
         {
           quoteId: quote.id,
           priceCents: option.priceCents,
+          fuelCents: option.fuelCents,
           currency: option.currency,
           promisedAt: new Date(now.getTime() + option.transitHours * HOUR_MS),
         },

@@ -28,6 +28,7 @@ export const detailFields = {
   ...summaryFields,
   bookedAt: true,
   priceCents: true,
+  fuelCents: true,
   currency: true,
   // Only the name. Anything more about a carrier comes from its own module.
   legs: {
@@ -72,6 +73,7 @@ export function toDetail(row: DetailRow, customer: CustomerRef): ShipmentDetail 
     ...toSummary(row, customer),
     bookedAt: row.bookedAt?.toISOString() ?? null,
     priceCents: row.priceCents,
+    fuelCents: row.fuelCents,
     currency: row.currency,
     legs: row.legs.map((leg) => ({
       id: leg.id,
