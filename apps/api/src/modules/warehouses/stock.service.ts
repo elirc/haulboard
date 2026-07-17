@@ -20,6 +20,11 @@ export interface StockMove {
   quantity: number;
   /** Move reserved units, which stay reserved. Without it, only available units move. */
   reserved?: boolean;
+  /**
+   * What the person saw in the first bin. Refused when it holds something else by now,
+   * so a form that is sent twice moves the goods once.
+   */
+  expectedOnHand?: number;
 }
 
 export interface StockRequest<L> {
@@ -122,6 +127,7 @@ export class StockService {
       if (source.warehouseId !== target.warehouseId) {
         throw new InvalidInputError('Stock can only be moved inside one warehouse');
       }
+      if (line.expectedOnHand !== undefined) assertUnchanged(source, line.expectedOnHand);
     }
     const changes = lines.flatMap((line) => {
       const reserved = line.reserved ? line.quantity : 0;
@@ -140,16 +146,9 @@ export class StockService {
   async adjust(tx: Tx, caller: Caller, input: AdjustStockInput): Promise<AdjustedStock> {
     const { expectedOnHand, countedOnHand, reason } = input;
     const levels = await lockLevels(tx, [input], { create: true });
-    const { skuId, binId, customerId, onHand, reserved } = levelAt(levels, input);
-    if (onHand !== expectedOnHand) {
-      throw new ConflictError(
-        'The stock has changed since you looked. Check it again',
-        'stock_changed',
-        {
-          onHand,
-        },
-      );
-    }
+    const level = levelAt(levels, input);
+    assertUnchanged(level, expectedOnHand);
+    const { skuId, binId, customerId, onHand, reserved } = level;
     if (countedOnHand < reserved) {
       throw new ConflictError(
         `${reserved} of these are reserved for orders. Release them first`,
@@ -313,6 +312,15 @@ function levelAt(levels: LockedLevels, position: Position): LockedLevel {
   const level = levels.get(keyOf(position));
   if (!level) throw new NotFoundError('SKU or bin');
   return level;
+}
+
+function assertUnchanged({ onHand }: LockedLevel, expectedOnHand: number): void {
+  if (onHand === expectedOnHand) return;
+  throw new ConflictError(
+    'The stock has changed since you looked. Check it again',
+    'stock_changed',
+    { onHand },
+  );
 }
 
 /** PostgreSQL returns UUIDs in lower case, callers may not. */
