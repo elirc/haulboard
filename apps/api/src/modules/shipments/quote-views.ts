@@ -34,6 +34,7 @@ export function toQuote(
       carrierService: option.carrierService,
       serviceLevel: option.serviceLevel,
       priceCents: option.priceCents,
+      fuelCents: option.fuelCents,
       currency: option.currency,
       transitHours: option.transitHours,
       ...(showCost && { cost: { cents: option.costCents, currency: option.costCurrency } }),

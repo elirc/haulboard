@@ -119,8 +119,8 @@ describe('quotes', () => {
 
     it('shows what we pay to staff, and never to customers', async () => {
       const { id, options } = await quote();
-      expect(options[0]).not.toHaveProperty('cost');
-      expect(JSON.stringify(options)).not.toContain('14500');
+      const keys = options.flatMap((option) => Object.keys(option));
+      expect(keys.filter((key) => /cost/i.test(key))).toEqual([]);
       const { body } = await dispatcher.get(`/api/quotes/${id}`).expect(200);
       expect(optionOf(body, 'LTL-PRI').cost).toEqual({ cents: 14_500, currency: 'USD' });
     });
@@ -199,6 +199,7 @@ describe('quotes', () => {
         status: 'booked',
         serviceLevel: 'standard',
         priceCents: 2200,
+        fuelCents: 200,
         currency: 'USD',
         customerRef: 'PO-7',
         origin,

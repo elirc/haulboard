@@ -43,7 +43,7 @@ erDiagram
 | `users` | One role each. `customer_id` is set only for the `customer` role. No password hash until the user has chosen a password |
 | `sessions` | Hash of the session token, expiry, last seen |
 | `password_tokens` | Hash of the token in a set-password link, the admin who made it, expiry. At most one per user, deleted when used or when that admin leaves |
-| `quotes`, `quote_options` | A quote expires after 7 days and can be booked once. Each option is one carrier service, with its service level, our price and what the carrier charges us. `missing_carriers` names who did not answer |
+| `quotes`, `quote_options` | A quote expires after 7 days and can be booked once. Each option is one carrier service, with its service level, our price, how much of it is fuel, and what the carrier charges us. `missing_carriers` names who did not answer |
 | `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
 | `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet |
 | `parcels` | Weight in grams, size in millimetres |

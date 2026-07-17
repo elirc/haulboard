@@ -87,6 +87,8 @@ export interface ShipmentDetail extends ShipmentSummary {
   bookedAt: string | null;
   /** Null until the shipment is booked. */
   priceCents: number | null;
+  /** The part of `priceCents` that is fuel. Null when there is no price. */
+  fuelCents: number | null;
   currency: string;
   /** In travel order. Empty until the shipment is booked. */
   legs: ShipmentLegView[];

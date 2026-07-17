@@ -52,6 +52,8 @@ model QuoteOption {
   costCurrency   String @default("USD") @map("cost_currency") @db.Char(3)
   /// What we charge the customer.
   priceCents     Int    @map("price_cents")
+  /// The part of the price that is fuel.
+  fuelCents      Int    @map("fuel_cents")
   /// Of the price.
   currency       String @default("USD") @db.Char(3)
   transitHours   Int    @map("transit_hours")
@@ -76,6 +78,8 @@ model Shipment {
   destination      Json
   customerRef      String?        @map("customer_ref")
   priceCents       Int?           @map("price_cents")
+  /// The part of the price that is fuel, as it was in the quote.
+  fuelCents        Int?           @map("fuel_cents")
   currency         String         @default("USD") @db.Char(3)
   promisedAt       DateTime?      @map("promised_at") @db.Timestamptz(3)
   estimatedAt      DateTime?      @map("estimated_at") @db.Timestamptz(3)
