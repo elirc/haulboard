@@ -9,7 +9,7 @@ file per domain. This page explains the shape and the conventions.
   high-volume tables (`tracking_events`, `stock_movements`, `audit_log`,
   `outbox_events`) use a `bigint` identity.
 - **References.** People use readable references: `SHP-00012345`, `INV-2026-000123`,
-  `ORD-0004512`. They come from sequences and are unique.
+  `ORD-0004512`, `RCV-00000871`. They come from sequences and are unique.
 - **Money.** Integer minor units in `*_cents`, with a `currency` column. Never a float.
 - **Time.** `timestamptz`, stored in UTC. A warehouse has a time zone, used only
   for display and for daily cut-offs.
@@ -60,7 +60,10 @@ erDiagram
   bins ||--o{ stock_levels : holds
   skus ||--o{ stock_movements : "changed by"
   bins ||--o{ stock_movements : "changed by"
+  customers ||--o{ inbound_receipts : announces
+  warehouses ||--o{ inbound_receipts : receives
   inbound_receipts ||--|{ inbound_receipt_lines : lists
+  skus ||--o{ inbound_receipt_lines : "counted as"
   orders ||--|{ order_lines : lists
   orders ||--o{ pick_tasks : "picked by"
   stock_levels ||--o{ pick_tasks : "allocated to"
@@ -105,6 +108,25 @@ Rules for code that changes stock:
 
 `stock_levels` and `stock_movements` carry `customer_id`. Their foreign key covers
 `(sku_id, customer_id)`, so the account always is the one that owns the SKU.
+
+### Receiving and putaway
+
+| Receipt is | From | What it means |
+| --- | --- | --- |
+| `expected` | announced by the customer or by staff | Nothing is here yet |
+| `arrived` | `arrive`, with a dock bin | The goods stand on the dock and are not in stock |
+| `counting` | the first count | Each line gets a `counted_quantity`, which can still be corrected |
+| `completed` | `complete`, when every line is counted | What was counted is in stock, in the dock bin |
+
+- The count goes into stock, not the announcement. The difference stays on the line, and
+  `receipt.completed` says how many lines differ. After that, a wrong count is corrected
+  with an adjustment.
+- Completing locks the receipt and does nothing when it is completed already, so the
+  goods come in once.
+- An item that nobody announced gets a line with `expected_quantity` 0.
+- **Putaway has no table.** The list of work is the available stock in the dock bins, and
+  putting away is a `move` to a storage bin. We suggest a bin that has the same item, and
+  otherwise an empty one. Bins have no size, so whether it fits is up to the person.
 
 ## Fleet tables
 
