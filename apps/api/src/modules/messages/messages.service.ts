@@ -20,7 +20,7 @@ export interface NewEmail extends NewMessageBase {
   subject: string;
   /**
    * The body holds something only the recipient may see, such as a password link. Support
-   * never sees it, and we erase it as soon as the message is sent.
+   * never sees it, and we erase it when the message is sent or given up.
    */
   secret?: boolean;
 }

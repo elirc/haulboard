@@ -74,7 +74,7 @@ model OutboundMessage {
   /// Which text it is, such as "shipment.exception".
   template   String
   subject    String?
-  /// Erased after sending when `secret` is set.
+  /// Erased when `secret` is set and the message is sent or given up.
   body       String?
   /// The body holds something only the recipient may see, such as a password link.
   secret     Boolean        @default(false)

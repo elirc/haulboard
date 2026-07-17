@@ -182,6 +182,12 @@ describe('messages', () => {
       expect(await listed()).toEqual([expect.objectContaining({ status: 'sent', body: null })]);
     });
 
+    it('erases a secret that will never be sent as well', async () => {
+      const { id } = await queue(email({ recipient: 'bounce@test.example', secret: true }));
+      await runJob();
+      expect(await read(id)).toMatchObject({ status: 'failed', body: null });
+    });
+
     it('is closed to everyone but admins', async () => {
       const customer = await t.as('customer', (await t.createCustomer()).id);
       await customer.get('/api/admin/messages').expect(403);
