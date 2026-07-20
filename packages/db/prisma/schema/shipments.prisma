@@ -54,12 +54,15 @@ model QuoteOption {
   priceCents     Int    @map("price_cents")
   /// The part of the price that is fuel.
   fuelCents      Int    @map("fuel_cents")
+  /// Explains the price, because a saved card never changes.
+  rateCardId     String @map("rate_card_id") @db.Uuid
   /// Of the price.
   currency       String @default("USD") @db.Char(3)
   transitHours   Int    @map("transit_hours")
 
   quote   Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   carrier Carrier @relation(fields: [carrierId], references: [id])
+  rateCard RateCard @relation(fields: [rateCardId], references: [id])
 
   @@index([quoteId])
   @@map("quote_options")

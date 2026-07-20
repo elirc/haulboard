@@ -115,6 +115,10 @@ describe('quotes', () => {
       });
       const valid = Date.parse(result.expiresAt) - Date.parse(result.createdAt);
       expect(Math.round(valid / HOUR_MS)).toBe(7 * 24);
+
+      const card = await t.prisma.rateCard.findFirstOrThrow({ where: { customerId: fernwood.id } });
+      const saved = await t.prisma.quoteOption.findMany({ where: { quoteId: result.id } });
+      expect(saved.map((option) => option.rateCardId)).toEqual([card.id, card.id, card.id]);
     });
 
     it('shows what we pay to staff, and never to customers', async () => {
@@ -179,20 +183,18 @@ describe('quotes', () => {
 
   describe('booking', () => {
     it('creates a booked shipment with one leg, at the price of the quote', async () => {
-      const result = await quote();
+      const { id: customerId } = await customerWithPrices();
+      const client = await t.as('customer', customerId);
+      const result = await quote(client);
       // Prices that change after the quote do not matter.
       await t.prisma.rateCard.updateMany({
-        where: { customerId: fernwood.id },
+        where: { customerId },
         data: { fuelSurchargeBps: 9000 },
       });
       const optionId = optionOf(result, 'GROUND').id;
-      const { body } = await customer
+      const { body } = await client
         .post(`/api/quotes/${result.id}/book`, { optionId, customerRef: 'PO-7' })
         .expect(201);
-      await t.prisma.rateCard.updateMany({
-        where: { customerId: fernwood.id },
-        data: { fuelSurchargeBps: 1000 },
-      });
 
       const shipment: ShipmentDetail = body;
       expect(shipment).toMatchObject({
@@ -220,7 +222,7 @@ describe('quotes', () => {
         'shipment.status_changed',
         'shipment.booked',
       ]);
-      const { body: booked } = await customer.get(`/api/quotes/${result.id}`).expect(200);
+      const { body: booked } = await client.get(`/api/quotes/${result.id}`).expect(200);
       expect(booked.shipmentId).toBe(shipment.id);
     });
 
