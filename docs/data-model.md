@@ -166,10 +166,39 @@ task and `picked` after its last one.
 
 ## Fleet tables
 
-`drivers`, `vehicles`, `driver_assignments` (driver, vehicle, day), `routes`
-(day, driver, status), `route_stops` (ordered by `position`, linked to a leg) and
-`proofs_of_delivery` (storage keys for the photo and the signature, recipient
-name, time).
+```mermaid
+erDiagram
+  users ||--o| drivers : "drives as"
+  drivers ||--o{ driver_assignments : has
+  vehicles ||--o{ driver_assignments : has
+  driver_assignments |o--o{ routes : "used by"
+  warehouses ||--o{ routes : "start of"
+  routes ||--o{ route_stops : lists
+  shipment_legs ||--o{ route_stops : "moved by"
+```
+
+| Table | Notes |
+| --- | --- |
+| `vehicles` | Code and license plate |
+| `drivers` | Phone number. The name and the role are in `users`, and a disabled user gets no routes |
+| `driver_assignments` | Driver, vehicle and day. Unique per driver and day, and per vehicle and day |
+| `routes` | Day, warehouse, name, status (`draft`, `started`, `finished`), `version` |
+| `route_stops` | Ordered by `position`. `pickup` or `delivery` of one leg |
+
+`proofs_of_delivery` comes with the driver view: storage keys for the photo and the
+signature, recipient name, time.
+
+- **Days.** `day` is a calendar day in the time zone of the warehouse. A route starts on
+  its own day only, because the vehicle was taken for that day.
+- **A leg is on one route at most.** An exclusion constraint on `route_stops` refuses two
+  stops with the same leg and different routes. Every leg on a route has a `delivery`
+  stop. It also has a `pickup` stop, unless the driver loads the goods at the warehouse.
+- **An assignment lives as long as a route uses it.** A driver can have several routes on
+  one day, all in the same vehicle. The last route to let go deletes the assignment.
+  `routes` refers to `(assignment_id, day)`, so it cannot use the vehicle of another day.
+- **Versions.** `version` goes up with every change to a route. A change names the version
+  that the dispatcher was looking at, and is refused when it is an old one.
+- Rows of the fleet have no `customer_id`: one route carries goods of several customers.
 
 ## Integration tables
 

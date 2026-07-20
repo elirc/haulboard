@@ -9,7 +9,7 @@ for its tables.
 | Customers | `customers` | customers, addresses | identity |
 | Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers, prices from billing |
 | Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
-| Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments |
+| Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments, warehouses, identity |
 | Carriers | `carriers` | carrier accounts, labels, call log | none |
 | Tracking | `tracking` | tracking events, webhook receipts, public tracking links | shipments, carriers |
 | Customer webhooks | `webhooks` | subscriptions, deliveries, dead letters | customers |
@@ -34,6 +34,7 @@ flowchart TD
   Pricing[Billing: prices] --> Shipments
   Shipments --> Warehouses
   Shipments --> Fleet
+  Warehouses --> Fleet
   Shipments --> Tracking
   Carriers --> Tracking
   Shipments -.events.-> Webhooks[Customer webhooks]
