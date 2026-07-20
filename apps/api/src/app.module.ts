@@ -4,6 +4,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { CarriersModule } from './modules/carriers/carriers.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { FleetModule } from './modules/fleet/fleet.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -23,6 +24,7 @@ import { PlatformModule } from './platform/platform.module';
     BillingModule,
     CarriersModule,
     CustomersModule,
+    FleetModule,
     IdentityModule,
     MessagesModule,
     NotificationsModule,
