@@ -1,5 +1,6 @@
 import { createPrismaClient, hashPassword } from '../index';
 import { seedDefaultRateCard } from './rate-cards';
+import { seedWarehouses } from './warehouses';
 
 /** Local logins. Every account uses this password. */
 export const DEV_PASSWORD = 'haulboard-dev';
@@ -58,7 +59,10 @@ async function main(): Promise<void> {
       });
     }
     await seedDefaultRateCard(prisma);
-    console.log(`Seeded carriers, staff, prices and ${CUSTOMERS.length} customers.`);
+    await seedWarehouses(prisma);
+    console.log(
+      `Seeded carriers, staff, prices, ${CUSTOMERS.length} customers and two warehouses.`,
+    );
   } finally {
     await prisma.$disconnect();
   }
