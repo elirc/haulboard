@@ -18,6 +18,7 @@ model RateCard {
   // Not SetNull: a customer's card must never turn into the default card.
   customer Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   lines    RateCardLine[]
+  quoteOptions QuoteOption[]
 
   @@index([customerId, validFrom])
   @@map("rate_cards")

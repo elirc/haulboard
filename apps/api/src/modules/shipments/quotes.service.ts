@@ -64,6 +64,7 @@ export class QuotesService {
         costCurrency: offer.currency,
         priceCents: price.totalCents,
         fuelCents: price.fuelCents,
+        rateCardId: price.rateCardId,
         currency: price.currency,
         transitHours: offer.transitHours,
       };
