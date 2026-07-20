@@ -5,7 +5,7 @@ for its tables.
 
 | Domain | Module | Owns | Depends on |
 | --- | --- | --- | --- |
-| Identity | `identity` | users, sessions, roles, set-password links | none |
+| Identity | `identity` | users, sessions, roles, set-password links | messages |
 | Customers | `customers` | customers, addresses | identity |
 | Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers, prices from billing |
 | Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
@@ -25,6 +25,7 @@ flowchart TD
   Identity --> Customers
   Identity --> Notifications
   Identity --> Audit
+  Messages --> Identity
   Messages --> Notifications
   Customers --> Shipments
   Carriers --> Shipments
