@@ -10,7 +10,7 @@ import { PasswordGuard } from './password-guard';
 import { SessionsService } from './sessions.service';
 import { hashToken, newToken } from './tokens';
 
-const LINK_LIFETIME_MS = 72 * 60 * 60 * 1000;
+export const LINK_LIFETIME_HOURS = 72;
 
 export interface SetPasswordLink {
   setPasswordUrl: string;
@@ -38,7 +38,7 @@ export class PasswordsService {
    */
   async createLink(tx: Tx, userId: string, createdById: string): Promise<SetPasswordLink> {
     const token = newToken();
-    const expiresAt = new Date(Date.now() + LINK_LIFETIME_MS);
+    const expiresAt = new Date(Date.now() + LINK_LIFETIME_HOURS * 60 * 60 * 1000);
     const data = { tokenHash: hashToken(token), createdById, expiresAt };
     await tx.passwordToken.upsert({
       where: { userId },

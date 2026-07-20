@@ -39,6 +39,26 @@ describe('passwords', () => {
       await signIn(user.email, NEW_PASSWORD).expect(200);
     });
 
+    it('also reach the user by email, and support cannot read them', async () => {
+      const user = await t.as('billing');
+      const token = await reset(user.userId);
+      const find = () =>
+        t.prisma.outboundMessage.findFirstOrThrow({ where: { recipient: user.email } });
+      const email = await find();
+      expect(email).toMatchObject({ template: 'user.password_reset', userId: user.userId });
+      expect(email.body).toContain(`/set-password#token=${token}`);
+
+      const { body } = await admin
+        .get(`/api/admin/messages?recipient=${encodeURIComponent(user.email)}`)
+        .expect(200);
+      expect(body.items).toHaveLength(1);
+      expect(JSON.stringify(body)).not.toContain(token);
+
+      await t.jobs.tick('messages');
+      await t.settle();
+      expect(await find()).toMatchObject({ status: 'sent', body: null });
+    });
+
     it('stop working when there is a newer one, or after 72 hours', async () => {
       const { userId } = await t.as('billing');
       const first = await reset(userId);

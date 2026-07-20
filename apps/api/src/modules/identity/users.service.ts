@@ -19,7 +19,9 @@ import {
 } from '../../platform/http/errors';
 import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
-import { PasswordsService } from './passwords.service';
+import { MessagesService } from '../messages/messages.service';
+import { passwordEmail, type LinkReason } from './password-emails';
+import { PasswordsService, type SetPasswordLink } from './passwords.service';
 import { SessionsService } from './sessions.service';
 
 const STATE_FILTERS: Record<UserState, Prisma.UserWhereInput> = {
@@ -35,6 +37,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
     private readonly passwords: PasswordsService,
+    private readonly messages: MessagesService,
     private readonly audit: AuditService,
   ) {}
 
@@ -66,7 +69,7 @@ export class UsersService {
       return await this.prisma.transaction(async (tx) => {
         await this.lockAdmins(tx, auth);
         const user = await tx.user.create({ data: input });
-        const link = await this.passwords.createLink(tx, user.id, auth.actorId);
+        const link = await this.sendLink(tx, auth, user, 'user.invited');
         await this.record(tx, auth, 'user.invited', user, { email: user.email, role: user.role });
         return { user: toSummary(user), ...link };
       });
@@ -140,11 +143,26 @@ export class UsersService {
       if (isLastAdmin) throw lastAdmin();
       const updated = await tx.user.update({ where: { id }, data: { passwordHash: null } });
       await this.passwords.endLinksFrom(tx, id);
-      const link = await this.passwords.createLink(tx, id, auth.actorId);
+      const link = await this.sendLink(tx, auth, updated, 'user.password_reset');
       await this.sessions.endAllForUser(id, tx);
       await this.record(tx, auth, 'user.password_reset', updated);
       return { user: toSummary(updated), ...link };
     });
+  }
+
+  /**
+   * The user gets the link by email. The admin sees it as well, for as long as we send
+   * no real email.
+   */
+  private async sendLink(
+    tx: Tx,
+    auth: AuthContext,
+    user: User,
+    reason: LinkReason,
+  ): Promise<SetPasswordLink> {
+    const link = await this.passwords.createLink(tx, user.id, auth.actorId);
+    await this.messages.queue(tx, [passwordEmail(user, link, reason)]);
+    return link;
   }
 
   private async lock(
