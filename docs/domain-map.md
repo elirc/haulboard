@@ -42,7 +42,7 @@ Solid lines are service calls. Dotted lines are domain events.
 
 Shipments and billing need each other: quotes need a price, and charges need the
 shipment. So rate cards and prices are a Nest module of their own, `PricingModule`,
-which knows nothing about shipments. Import that one to ask for a price.
+which knows customers but not shipments. Import that one to ask for a price.
 
 ## Roles
 

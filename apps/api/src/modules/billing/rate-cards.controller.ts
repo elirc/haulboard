@@ -8,17 +8,13 @@ import { EndRateCardDto } from './dto/end-rate-card.dto';
 import { ListRateCardsDto } from './dto/list-rate-cards.dto';
 import { PriceCheckDto } from './dto/price-check.dto';
 import type { RateCardDetailDto, RateCardSummaryDto } from './dto/rate-card.dto';
-import { PricingService } from './pricing.service';
 import { RateCardsService } from './rate-cards.service';
 
 /** Billing staff only. Customers see prices through their quotes, never the card itself. */
 @Roles('billing')
 @Controller('api/billing')
 export class RateCardsController {
-  constructor(
-    private readonly rateCards: RateCardsService,
-    private readonly pricing: PricingService,
-  ) {}
+  constructor(private readonly rateCards: RateCardsService) {}
 
   @Get('rate-cards')
   list(@Query() query: unknown): Promise<OffsetPage<RateCardSummaryDto>> {
@@ -58,7 +54,7 @@ export class RateCardsController {
   /** Answers "what would this customer pay?" without making a quote. */
   @Post('price-check')
   @HttpCode(200)
-  priceCheck(@Body() body: unknown): Promise<PriceBreakdown> {
-    return this.pricing.price(PriceCheckDto.fromBody(body));
+  priceCheck(@Auth() auth: AuthContext, @Body() body: unknown): Promise<PriceBreakdown> {
+    return this.rateCards.priceCheck(auth, PriceCheckDto.fromBody(body));
   }
 }

@@ -35,10 +35,14 @@ describe('rate cards', () => {
   const create = async (body: CreateRateCardInput): Promise<RateCardDetail> =>
     (await billing.post('/api/billing/rate-cards', body).expect(201)).body;
 
+  const customerIn = async (currency: string) => {
+    const { id } = await t.createCustomer();
+    return t.prisma.customer.update({ where: { id }, data: { currency } });
+  };
+
   const priceCheck = (customerId: string, overrides: object = {}) =>
     billing.post('/api/billing/price-check', {
       customerId,
-      currency: 'USD',
       serviceLevel: 'standard',
       origin: { postalCode: '10001', country: 'US' },
       destination: { postalCode: '60601', country: 'US' },
@@ -136,15 +140,15 @@ describe('rate cards', () => {
   });
 
   it('prices each customer from their own card, and the rest from the default card', async () => {
+    const currency = TEST_CURRENCY;
     const [a, b, c] = [
-      await t.createCustomer(),
-      await t.createCustomer(),
-      await t.createCustomer(),
+      await customerIn(currency),
+      await customerIn(currency),
+      await customerIn(currency),
     ];
     const line = (priceCents: number) => [
       { serviceLevel: 'standard' as const, zone: 5, maxWeightLb: 10, priceCents },
     ];
-    const currency = TEST_CURRENCY;
     const standard = await create(card(null, { currency, lines: line(3000) }));
     const forA = await create(
       card(a.id, { currency, lines: line(1000), fuelSurchargeBps: 1000, validTo: day(5) }),
@@ -152,7 +156,7 @@ describe('rate cards', () => {
     const forB = await create(card(b.id, { currency, lines: line(2000) }));
 
     const price = async (customerId: string, extra: object = {}) =>
-      (await priceCheck(customerId, { currency, ...extra }).expect(200)).body;
+      (await priceCheck(customerId, extra).expect(200)).body;
     expect(await price(a.id)).toEqual({
       rateCardId: forA.id,
       currency,
@@ -168,6 +172,18 @@ describe('rate cards', () => {
     // The last day counts. After it, the default card applies.
     expect(await price(a.id, { shipDate: day(5) })).toMatchObject({ rateCardId: forA.id });
     expect(await price(a.id, { shipDate: day(6) })).toMatchObject({ rateCardId: standard.id });
+  });
+
+  it('refuses a card that is not in the currency of the account', async () => {
+    const customer = await customerIn('CAD');
+    const res = await billing.post('/api/billing/rate-cards', card(customer.id)).expect(422);
+    expect(res.body.error).toMatchObject({
+      message: 'Test customer is billed in CAD',
+      details: [{ path: 'currency' }],
+    });
+    await create(card(customer.id, { currency: 'CAD' }));
+    const price = await priceCheck(customer.id).expect(200);
+    expect(price.body).toMatchObject({ currency: 'CAD', totalCents: 1000 });
   });
 
   it('does not fill a gap in a customer card from the default card', async () => {
@@ -236,8 +252,11 @@ describe('rate cards', () => {
     expect(backwards.body.error.details[0].path).toBe('validTo');
     const past = await send(card(customer.id, { validFrom: day(-1) }));
     expect(past.body.error.details[0].path).toBe('validFrom');
-    const unknown = await send(card('7d9f7c1e-0000-4000-8000-000000000000'));
+    const nobody = '7d9f7c1e-0000-4000-8000-000000000000';
+    const unknown = await send(card(nobody));
     expect(unknown.body.error.details[0].path).toBe('customerId');
+    const priced = await priceCheck(nobody).expect(422);
+    expect(priced.body.error.details[0].path).toBe('customerId');
     const { customerId: _customer, ...withoutCustomer } = card(customer.id);
     await send(withoutCustomer);
     const { currency: _currency, ...withoutCurrency } = card(customer.id);

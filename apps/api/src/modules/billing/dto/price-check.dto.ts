@@ -5,9 +5,8 @@ import type { PriceRequest } from '../pricing.service';
 
 const pipe = new ZodPipe(priceCheckSchema);
 
-export class PriceCheckDto implements PriceRequest {
+export class PriceCheckDto implements Omit<PriceRequest, 'currency'> {
   customerId!: string;
-  currency!: string;
   serviceLevel!: PriceRequest['serviceLevel'];
   origin!: PriceRequest['origin'];
   destination!: PriceRequest['destination'];
@@ -18,7 +17,6 @@ export class PriceCheckDto implements PriceRequest {
     const input = pipe.transform(body);
     const dto = new PriceCheckDto();
     dto.customerId = input.customerId;
-    dto.currency = input.currency;
     dto.serviceLevel = input.serviceLevel;
     dto.origin = input.origin;
     dto.destination = input.destination;
