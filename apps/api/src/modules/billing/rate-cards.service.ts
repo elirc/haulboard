@@ -1,15 +1,18 @@
-import type { OffsetPage } from '@haulboard/contracts';
-import { Prisma, type RateCard } from '@haulboard/db';
+import type { CustomerView, OffsetPage, PriceBreakdown } from '@haulboard/contracts';
+import type { RateCard } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../platform/http/errors';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
+import { CustomersService } from '../customers/customers.service';
 import { dayOf, formatDay } from './days';
 import type { CreateRateCardDto } from './dto/create-rate-card.dto';
 import type { EndRateCardDto } from './dto/end-rate-card.dto';
 import type { ListRateCardsDto } from './dto/list-rate-cards.dto';
+import type { PriceCheckDto } from './dto/price-check.dto';
 import { RateCardDetailDto, RateCardSummaryDto } from './dto/rate-card.dto';
+import { PricingService } from './pricing.service';
 import { RateCardsRepository } from './rate-cards.repository';
 
 /**
@@ -22,6 +25,8 @@ export class RateCardsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cards: RateCardsRepository,
+    private readonly customers: CustomersService,
+    private readonly pricing: PricingService,
     private readonly audit: AuditService,
   ) {}
 
@@ -47,30 +52,29 @@ export class RateCardsService {
         { path: 'validFrom', message: 'Use today or a later day' },
       ]);
     }
-    try {
-      return await this.prisma.transaction(async (tx) => {
-        const id = await this.cards.create(dto, tx);
-        if (!id) throw await this.overlap(dto, tx);
-        await this.audit.record(
-          auth,
-          {
-            action: 'rate_card.created',
-            entity: { type: 'rate_card', id },
-            customerId: dto.customerId,
-            details: { name: dto.name, lines: dto.lines.length },
-          },
-          tx,
-        );
-        return this.read(id, tx);
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-        throw new InvalidInputError('This customer does not exist', [
-          { path: 'customerId', message: 'Unknown customer' },
+    if (dto.customerId) {
+      const { name, currency } = await this.customer(auth, dto.customerId);
+      if (currency !== dto.currency) {
+        throw new InvalidInputError(`${name} is billed in ${currency}`, [
+          { path: 'currency', message: `Use ${currency}` },
         ]);
       }
-      throw error;
     }
+    return this.prisma.transaction(async (tx) => {
+      const id = await this.cards.create(dto, tx);
+      if (!id) throw await this.overlap(dto, tx);
+      await this.audit.record(
+        auth,
+        {
+          action: 'rate_card.created',
+          entity: { type: 'rate_card', id },
+          customerId: dto.customerId,
+          details: { name: dto.name, lines: dto.lines.length },
+        },
+        tx,
+      );
+      return this.read(id, tx);
+    });
   }
 
   /** For a card with a mistake in it. It stays readable, and its days are free again. */
@@ -127,6 +131,24 @@ export class RateCardsService {
       );
       return this.read(id, tx);
     });
+  }
+
+  /** What this customer would pay today or on `shipDate`, in their own currency. */
+  async priceCheck(auth: AuthContext, dto: PriceCheckDto): Promise<PriceBreakdown> {
+    const { currency } = await this.customer(auth, dto.customerId);
+    return this.pricing.price({ ...dto, currency });
+  }
+
+  /** The id comes from the body, so an unknown one is wrong input and not a missing page. */
+  private async customer(auth: AuthContext, id: string): Promise<CustomerView> {
+    try {
+      return await this.customers.get(auth, id);
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+      throw new InvalidInputError('This customer does not exist', [
+        { path: 'customerId', message: 'Unknown customer' },
+      ]);
+    }
   }
 
   /** Keeps others from changing the card until the transaction ends. */
