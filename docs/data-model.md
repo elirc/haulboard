@@ -192,6 +192,10 @@ name, time).
 `api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
 `daily_warehouse_stats`, `feature_flags`.
 
+An API key belongs to an account, not to the person who created it, so it goes on working
+when they leave. `last_used_at` is up to a minute behind. A revoked key keeps its row,
+because the audit log refers to it.
+
 A notification belongs to one user, not to an account, and is read by `user_id`.
 `notification_preferences` holds only what someone changed; the defaults are in
 `packages/contracts`. `notification_contacts` holds the phone number and time zone
