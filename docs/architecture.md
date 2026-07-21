@@ -11,7 +11,7 @@ choices are in the [ADRs](adr/README.md).
 
 | Process | Path | Port | What it does |
 | --- | --- | --- | --- |
-| API | `apps/api` (`main.ts`) | 3400 | HTTP for the web app, the public API and inbound carrier webhooks |
+| API | `apps/api` (`main.ts`) | 3400 | HTTP for the web app, the [public API](public-api.md) and inbound carrier webhooks |
 | Worker | `apps/api` (`worker.ts`) | none | Outbox relay, event consumers, polling, webhook delivery, notifications |
 | Web | `apps/web` | 5400 | React single-page app for customers and staff, including the driver view |
 | Pronghorn Express | `apps/carriers/pronghorn` | 4701 | Mock carrier: REST and JSON |

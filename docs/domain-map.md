@@ -18,7 +18,7 @@ for its tables.
 | Messages | `messages` | outbound messages (email and SMS) | none |
 | Reporting | `reporting` | daily rollups | reads all |
 | Audit | `audit` | audit log | identity |
-| Public API | `public-api` | API keys, idempotency keys | shipments, tracking |
+| Public API | `public-api` | API keys, idempotency keys | identity, shipments, tracking |
 
 ```mermaid
 flowchart TD
@@ -27,6 +27,8 @@ flowchart TD
   Identity --> Audit
   Messages --> Identity
   Messages --> Notifications
+  Identity --> PublicApi[Public API]
+  Shipments --> PublicApi
   Customers --> Shipments
   Carriers --> Shipments
   Pricing[Billing: prices] --> Shipments
