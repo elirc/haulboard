@@ -116,6 +116,12 @@ export function ShipmentsPage() {
   );
 }
 
+/** When it arrived, or when we expect it. The API keeps the old dates of a cancelled one. */
+function deliveryDate(shipment: ShipmentSummary): string | null {
+  if (shipment.status === 'cancelled') return null;
+  return shipment.deliveredAt ?? shipment.estimatedAt ?? shipment.promisedAt;
+}
+
 function columnsFor(role: Role): Column<ShipmentSummary>[] {
   const isStaff = role !== 'customer';
   const columns: Column<ShipmentSummary>[] = [
@@ -130,8 +136,8 @@ function columnsFor(role: Role): Column<ShipmentSummary>[] {
     { header: 'Service', cell: (row) => formatServiceLevel(row.serviceLevel), wideOnly: true },
     { header: 'Customer reference', cell: (row) => row.customerRef ?? '–', wideOnly: true },
     {
-      header: 'Expected',
-      cell: (row) => <DateTime value={row.estimatedAt ?? row.promisedAt} dateOnly />,
+      header: 'Delivery',
+      cell: (row) => <DateTime value={deliveryDate(row)} dateOnly />,
       wideOnly: true,
     },
     { header: 'Created', cell: (row) => <DateTime value={row.createdAt} />, wideOnly: true },

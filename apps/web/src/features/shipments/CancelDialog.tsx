@@ -1,4 +1,10 @@
-import { canCancel, type CancelShipmentInput, type ShipmentDetail } from '@haulboard/contracts';
+import {
+  canCancel,
+  CANCELLATION_FEE_CENTS,
+  type CancelShipmentInput,
+  type Role,
+  type ShipmentDetail,
+} from '@haulboard/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, type FormEvent } from 'react';
 import { api } from '../../api/client';
@@ -10,7 +16,12 @@ import {
   TextField,
   useToast,
 } from '../../components';
+import { formatMoney } from '../../format';
 import { useCurrentUser } from '../../session/session';
+
+/** A dispatcher still can, but the goods may already be with the carrier. */
+export const CONTACT_US =
+  'There is a problem with this shipment. Contact us if you want to cancel it.';
 
 interface CancelDialogProps {
   shipment: ShipmentDetail;
@@ -43,15 +54,12 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
   if (!canCancel(shipment.status, role)) {
     return (
       <Dialog title={`Cancel ${shipment.reference}?`} closeLabel="Close" onClose={onClose}>
-        <p role="alert">
-          {shipment.status === 'cancelled'
-            ? 'This shipment is cancelled.'
-            : `Too late. The status of this shipment is "${shipmentStatusLabel(shipment.status)}" by now.`}
-        </p>
+        <p role="alert">{whyNot(shipment, role)}</p>
       </Dialog>
     );
   }
 
+  const fee = feeNote(shipment, role);
   return (
     <Dialog
       title={`Cancel ${shipment.reference}?`}
@@ -65,6 +73,7 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
       }
     >
       <p>This cannot be undone. To send the goods after all, create a new shipment.</p>
+      {fee && <p>{fee}</p>}
       <FormError error={cancel.error} />
       <form id={formId} onSubmit={submit}>
         <TextField
@@ -76,4 +85,24 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
       </form>
     </Dialog>
   );
+}
+
+function whyNot({ status }: ShipmentDetail, role: Role): string {
+  if (status === 'cancelled') return 'This shipment is cancelled.';
+  if (status === 'exception' && role === 'customer') return CONTACT_US;
+  return `Too late. The status of this shipment is "${shipmentStatusLabel(status)}" by now.`;
+}
+
+/**
+ * The same rule as in billing: a customer pays when a leg has a tracking number, because
+ * then its label is bought. We buy it soon after the booking, so say it before that too.
+ */
+function feeNote({ legs, status, currency }: ShipmentDetail, role: Role): string | null {
+  if (role !== 'customer') return null;
+  const fee = formatMoney(CANCELLATION_FEE_CENTS, currency);
+  if (legs.some(({ trackingNumber }) => trackingNumber !== null)) {
+    return `The label for this shipment is already bought, so cancelling costs ${fee}.`;
+  }
+  if (status !== 'booked') return null;
+  return `Cancelling is free until the label is bought. After that it costs ${fee}.`;
 }
