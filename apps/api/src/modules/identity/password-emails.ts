@@ -3,7 +3,8 @@ import type { NewEmail } from '../messages/messages.service';
 import { LINK_LIFETIME_HOURS, type SetPasswordLink } from './passwords.service';
 
 /** Why somebody gets a link to choose a password. Also the name of the text, for support. */
-export type LinkReason = 'user.invited' | 'user.password_reset';
+export const LINK_REASONS = ['user.invited', 'user.password_reset'] as const;
+export type LinkReason = (typeof LINK_REASONS)[number];
 
 export function passwordEmail(
   user: Pick<User, 'id' | 'name' | 'email' | 'customerId'>,

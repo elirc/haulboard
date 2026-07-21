@@ -5,6 +5,7 @@ import {
   MessagesService,
   type NewEmail,
   type NewMessage,
+  type WithdrawFilter,
 } from '../../src/modules/messages/messages.service';
 import type { MockMessageProvider } from '../../src/modules/messages/mock-message-provider';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
@@ -33,6 +34,8 @@ describe('messages', () => {
       .transaction((tx) => t.app.get(MessagesService).queue(tx, [{ ...message, template }]));
     return t.prisma.outboundMessage.findFirstOrThrow({ where: { template } });
   };
+  const withdraw = (filter: WithdrawFilter) =>
+    t.app.get(PrismaService).transaction((tx) => t.app.get(MessagesService).withdraw(tx, filter));
   const email = (changes: Partial<NewEmail> = {}): NewEmail => ({
     channel: 'email',
     recipient: `buyer-${randomUUID()}@test.example`,
@@ -113,6 +116,35 @@ describe('messages', () => {
         lastError: 'The recipient does not exist',
       });
     });
+
+    it('sends nothing that was withdrawn, also when a try was under way', async () => {
+      const userId = randomUUID();
+      const { id } = await queue(email({ userId, secret: true }));
+      const other = await queue(email({ userId: randomUUID() }));
+      jest.spyOn(provider, 'send').mockImplementation(async (message) => {
+        if (message.id !== id) return `mock-${message.id}`;
+        await withdraw({ userId });
+        throw new Error('The provider answered 503');
+      });
+
+      await runJob();
+      expect(await read(id)).toMatchObject({ status: 'withdrawn', body: null });
+      expect(await read(other.id)).toMatchObject({ status: 'sent' });
+      await makeDue(id);
+      await runJob();
+      expect(await read(id)).toMatchObject({ status: 'withdrawn', sentAt: null });
+    });
+
+    it('says that a message was sent when it was withdrawn too late', async () => {
+      const userId = randomUUID();
+      const { id } = await queue(email({ userId }));
+      jest.spyOn(provider, 'send').mockImplementation(async (message) => {
+        if (message.id === id) await withdraw({ userId });
+        return `mock-${message.id}`;
+      });
+      await runJob();
+      expect(await read(id)).toMatchObject({ status: 'sent' });
+    });
   });
 
   describe('quiet hours', () => {
@@ -135,6 +167,14 @@ describe('messages', () => {
       const row = await read(id);
       expect(row).toMatchObject({ status: 'queued', attempts: 0 });
       expect(row.sendAt.getTime()).toBeGreaterThan(Date.now() + 7 * 3_600_000);
+    });
+
+    it('counts a time zone that does not exist as a failure, so that support can see it', async () => {
+      const { id } = await queue(text('Mars/Base'));
+      await runJob();
+      const row = await read(id);
+      expect(row).toMatchObject({ status: 'queued', attempts: 1 });
+      expect(row.lastError).toContain('Mars/Base');
     });
 
     it('sends a text during the day', async () => {

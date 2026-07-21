@@ -226,6 +226,29 @@ describe('notifications', () => {
       expect(await messagesTo(user)).toHaveLength(1);
     });
 
+    it('takes back waiting texts when the number changes, and only then', async () => {
+      const { id } = await t.createCustomer();
+      const [user, colleague] = [await t.as('customer', id), await t.as('customer', id)];
+      for (const person of [user, colleague]) {
+        await person.put('/api/notifications/contact', { phone, timeZone }).expect(200);
+        const chosen = { email: true, sms: true };
+        await person.put('/api/notifications/preferences/shipment.booked', chosen).expect(200);
+      }
+      await publish(id, booked);
+      const statuses = async (person: TestClient) =>
+        (await messagesTo(person)).map(({ channel, status }) => `${channel} ${status}`).sort();
+
+      await user
+        .put('/api/notifications/contact', { phone, timeZone: 'America/Denver' })
+        .expect(200);
+      expect(await statuses(user)).toEqual(['email queued', 'sms queued']);
+
+      const other = '+12125550143';
+      await user.put('/api/notifications/contact', { phone: other, timeZone }).expect(200);
+      expect(await statuses(user)).toEqual(['email queued', 'sms withdrawn']);
+      expect(await statuses(colleague)).toEqual(['email queued', 'sms queued']);
+    });
+
     it('checks the phone number and the time zone', async () => {
       const user = await t.as('customer', (await t.createCustomer()).id);
       const url = '/api/notifications/contact';

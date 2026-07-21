@@ -20,7 +20,7 @@ import {
 import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { MessagesService } from '../messages/messages.service';
-import { passwordEmail, type LinkReason } from './password-emails';
+import { LINK_REASONS, passwordEmail, type LinkReason } from './password-emails';
 import { PasswordsService, type SetPasswordLink } from './passwords.service';
 import { SessionsService } from './sessions.service';
 
@@ -114,6 +114,7 @@ export class UsersService {
       if (isLastAdmin) throw lastAdmin();
       const updated = await tx.user.update({ where: { id }, data: { disabledAt: new Date() } });
       await tx.passwordToken.deleteMany({ where: { userId: id } });
+      await this.messages.withdraw(tx, { userId: id });
       await this.passwords.endLinksFrom(tx, id);
       await this.sessions.endAllForUser(id, tx);
       await this.record(tx, auth, 'user.disabled', updated);
@@ -151,8 +152,9 @@ export class UsersService {
   }
 
   /**
-   * The user gets the link by email. The admin sees it as well, for as long as we send
-   * no real email.
+   * The user gets the link by email. An older email that still waits is taken back, because
+   * its link no longer works. The admin sees the link as well, for as long as we send no
+   * real email.
    */
   private async sendLink(
     tx: Tx,
@@ -161,6 +163,7 @@ export class UsersService {
     reason: LinkReason,
   ): Promise<SetPasswordLink> {
     const link = await this.passwords.createLink(tx, user.id, auth.actorId);
+    await this.messages.withdraw(tx, { userId: user.id, templates: LINK_REASONS });
     await this.messages.queue(tx, [passwordEmail(user, link, reason)]);
     return link;
   }

@@ -59,6 +59,27 @@ describe('passwords', () => {
       expect(await find()).toMatchObject({ status: 'sent', body: null });
     });
 
+    it('are taken back from the queue when they stop working before they were sent', async () => {
+      const user = await t.as('billing');
+      const emails = () =>
+        t.prisma.outboundMessage.findMany({
+          where: { recipient: user.email },
+          orderBy: { createdAt: 'asc' },
+        });
+      await reset(user.userId);
+      const newest = await reset(user.userId);
+      expect(await emails()).toMatchObject([
+        { status: 'withdrawn', body: null },
+        { status: 'queued', body: expect.stringContaining(newest) },
+      ]);
+
+      await admin.post(`/api/users/${user.userId}/disable`).expect(200);
+      expect(await emails()).toMatchObject([
+        { status: 'withdrawn', body: null },
+        { status: 'withdrawn', body: null },
+      ]);
+    });
+
     it('stop working when there is a newer one, or after 72 hours', async () => {
       const { userId } = await t.as('billing');
       const first = await reset(userId);
