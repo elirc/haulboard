@@ -37,7 +37,7 @@ Addresses and parcels look like this:
 
 Kestrel is a regional courier. `SAMEDAY` stays within one region and `NEXTDAY` goes
 a little further. An empty list from `rates.list` means that Kestrel does not cover
-the route.
+the route. We sell `SAMEDAY` as `same_day` and `NEXTDAY` as `express`.
 
 `parcels.create` does not remember `clientRef`. Calling it twice creates two
 parcels, so check with `parcels.find` (`clientRef`) before repeating a call that
