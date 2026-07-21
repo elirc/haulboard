@@ -1,4 +1,6 @@
+import { startKestrel } from '@haulboard/carrier-kestrel';
 import { startPronghorn } from '@haulboard/carrier-pronghorn';
+import { startTidewater } from '@haulboard/carrier-tidewater';
 import { randomUUID } from 'node:crypto';
 import type { CarrierAdapter, CarrierRate } from '../../src/modules/carriers/carrier-adapter';
 import { CarrierTimeout } from '../../src/modules/carriers/carrier-errors';
@@ -21,20 +23,27 @@ const rate: CarrierRate = {
 
 describe('CarriersService', () => {
   let t: TestApp;
-  let mock: Awaited<ReturnType<typeof startPronghorn>>;
+  let mocks: Awaited<ReturnType<typeof startPronghorn>>[];
   const created: string[] = [];
 
   beforeAll(async () => {
-    mock = await startPronghorn();
-    // Read when the application starts, so the mock has to run first.
-    process.env.PRONGHORN_URL = mock.url;
+    const [pronghorn, tidewater, kestrel] = await Promise.all([
+      startPronghorn(),
+      startTidewater(),
+      startKestrel(),
+    ]);
+    mocks = [pronghorn, tidewater, kestrel];
+    // Read when the application starts, so the mocks have to run first.
+    process.env.PRONGHORN_URL = pronghorn.url;
+    process.env.TIDEWATER_URL = tidewater.url;
+    process.env.KESTREL_URL = kestrel.url;
     t = await createTestApp();
   });
   afterAll(async () => {
-    delete process.env.PRONGHORN_URL;
+    for (const name of ['PRONGHORN_URL', 'TIDEWATER_URL', 'KESTREL_URL']) delete process.env[name];
     await t.prisma.carrier.deleteMany({ where: { id: { in: created } } });
     await t.close();
-    await mock.close();
+    await Promise.all(mocks.map((mock) => mock.close()));
   });
 
   /** Tests share one database, so each one brings its own carriers. */
@@ -58,10 +67,17 @@ describe('CarriersService', () => {
   const service = (...adapters: CarrierAdapter[]) =>
     new CarriersService(t.app.get(PrismaService), adapters);
 
-  it('asks Pronghorn in the running application', async () => {
+  it('asks all three carriers in the running application', async () => {
     const carriers = t.app.get(CarriersService);
     const { offers, missing } = await carriers.getRates(request);
     expect(missing).toEqual([]);
+    expect(offers.map(({ carrierId, service }) => `${carrierId} ${service}`)).toEqual([
+      'kestrel NEXTDAY',
+      'pronghorn GROUND',
+      'pronghorn EXPRESS',
+      'tidewater LTL-STD',
+      'tidewater LTL-PRI',
+    ]);
     expect(offers).toContainEqual({
       carrierId: 'pronghorn',
       carrierName: expect.any(String),
