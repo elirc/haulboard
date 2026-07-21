@@ -77,8 +77,8 @@ describe('charges', () => {
     role: 'dispatcher',
     customerId: null,
   };
-  const change = (request: ShipmentTransition) =>
-    t.app.get(PrismaService).transaction((tx) => status.transition(tx, dispatcher, request));
+  const change = (request: ShipmentTransition, caller: Caller = dispatcher) =>
+    t.app.get(PrismaService).transaction((tx) => status.transition(tx, caller, request));
   const reopen = (shipmentId: string) =>
     change({ shipmentId, to: 'exception', reason: 'Wrong address' });
   /** Later than the reopening, so it is a new attempt and not the old scan again. */
@@ -102,7 +102,7 @@ describe('charges', () => {
       const base = await t.prisma.charge.findFirstOrThrow({
         where: { shipmentId: id, type: 'base' },
       });
-      // Delivered in June, so it goes on the June invoice, whenever we heard about it.
+      // The time of the delivery, not of the report: it decides which invoices can take it.
       expect(base).toMatchObject({
         customerId,
         currency: 'USD',
@@ -192,17 +192,23 @@ describe('charges', () => {
   });
 
   describe('for a cancellation', () => {
-    it('are a fee after the label was bought, and nothing before', async () => {
+    it('are a fee when the customer cancels after the label was bought', async () => {
       const { id: customerId } = await t.createCustomer();
-      const withLabel = await booked(customerId, { trackingNumber: randomUUID() });
-      const without = await booked(customerId);
-      for (const { id } of [withLabel, without]) {
-        await change({ shipmentId: id, to: 'cancelled', reason: 'Not needed' });
-      }
+      const customer: Caller = { ...dispatcher, role: 'customer', customerId };
+      const cancelled = async (caller: Caller, trackingNumber?: string): Promise<string> => {
+        const { id } = await booked(customerId, { trackingNumber });
+        await change({ shipmentId: id, to: 'cancelled', reason: 'Not needed' }, caller);
+        return id;
+      };
+      const byCustomer = await cancelled(customer, randomUUID());
+      const beforeLabel = await cancelled(customer);
+      // We also cancel when the mistake was ours, so nobody pays for that by accident.
+      const byUs = await cancelled(dispatcher, randomUUID());
       await t.settle();
 
-      expect(await charged(withLabel.id)).toEqual(['cancellation 1500']);
-      expect(await charged(without.id)).toEqual([]);
+      expect(await charged(byCustomer)).toEqual(['cancellation 1500']);
+      expect(await charged(beforeLabel)).toEqual([]);
+      expect(await charged(byUs)).toEqual([]);
     });
 
     it('do not come on top of the price of a delivery', async () => {

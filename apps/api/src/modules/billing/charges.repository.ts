@@ -48,9 +48,4 @@ export class ChargesRepository {
     const { count } = await tx.charge.createMany({ data: [charge], skipDuplicates: true });
     return count === 1;
   }
-
-  async hasBaseCharge(shipmentId: string): Promise<boolean> {
-    const where = { shipmentId, type: 'base' } as const;
-    return (await this.prisma.client.charge.count({ where })) > 0;
-  }
 }

@@ -1,4 +1,9 @@
-import type { OffsetPage, ShipmentDetail } from '@haulboard/contracts';
+import {
+  CANCELLATION_FEE_CENTS,
+  type DomainEventPayloads,
+  type OffsetPage,
+  type ShipmentDetail,
+} from '@haulboard/contracts';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../platform/audit/audit.service';
 import { systemContext, type AuthContext } from '../../platform/auth/auth-context';
@@ -14,9 +19,6 @@ import type { ListChargesDto } from './dto/list-charges.dto';
 import { PricingService } from './pricing.service';
 
 const BILLING = systemContext('billing');
-
-/** The same for everybody, in the currency of the shipment. */
-const CANCELLATION_FEE_CENTS = 1500;
 
 /** A charge never changes. To correct one, add an adjustment. */
 @Injectable()
@@ -100,14 +102,20 @@ export class ChargesService {
     return charges;
   }
 
-  /** A fee, if we had already bought a label. */
-  async forCancellation(shipmentId: string): Promise<NewCharge[]> {
+  /**
+   * A fee, if the customer cancelled and we had already bought a label. Our own people also
+   * cancel when something went wrong on our side. If they did it for the customer, billing
+   * staff add the fee as an accessorial charge.
+   */
+  async forCancellation(
+    shipmentId: string,
+    cancelledBy: DomainEventPayloads['shipment.cancelled']['cancelledBy'],
+  ): Promise<NewCharge[]> {
+    // A customer can only cancel before the pickup, so no transport has been charged yet.
+    if (cancelledBy !== 'customer') return [];
     const shipment = await this.shipments.get(BILLING, shipmentId);
     // A leg keeps its tracking number when it is cancelled. Our own fleet has none.
     if (!shipment.legs.some((leg) => leg.trackingNumber !== null)) return [];
-    // Delivered, reopened and then cancelled: the transport is already charged. If the
-    // customer gets that back, billing staff add an adjustment.
-    if (await this.charges.hasBaseCharge(shipmentId)) return [];
 
     return [
       {

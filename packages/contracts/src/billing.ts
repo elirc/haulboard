@@ -129,6 +129,12 @@ export const CHARGE_TYPES = [
 ] as const;
 export type ChargeType = (typeof CHARGE_TYPES)[number];
 
+/**
+ * What a customer pays for cancelling a shipment after its label was bought: one of its
+ * legs then has a tracking number. In the currency of the shipment.
+ */
+export const CANCELLATION_FEE_CENTS = 1500;
+
 /** `GET /api/billing/charges`, latest first. */
 export const chargeQuerySchema = offsetPageQuerySchema
   .extend({
@@ -170,7 +176,7 @@ export interface ChargeView {
   /** Below zero for a credit. */
   amountCents: number;
   currency: string;
-  /** When the service happened, which decides the invoice it goes on. */
+  /** When the service happened. It goes on the first invoice whose period ends after this. */
   incurredAt: string;
   createdAt: string;
 }
