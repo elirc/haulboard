@@ -193,6 +193,8 @@ signature, recipient name, time.
 - **A leg is on one route at most.** An exclusion constraint on `route_stops` refuses two
   stops with the same leg and different routes. Every leg on a route has a `delivery`
   stop. It also has a `pickup` stop, unless the driver loads the goods at the warehouse.
+  After a failed delivery the same leg goes out again, so once stops have a status
+  (HB-125) only the ones that are still open count. The old stop stays as the record.
 - **An assignment lives as long as a route uses it.** A driver can have several routes on
   one day, all in the same vehicle. The last route to let go deletes the assignment.
   `routes` refers to `(assignment_id, day)`, so it cannot use the vehicle of another day.
