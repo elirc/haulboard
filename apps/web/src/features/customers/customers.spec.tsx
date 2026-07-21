@@ -91,6 +91,15 @@ describe('customers, for staff', () => {
   });
 });
 
+describe('the account, for the customer', () => {
+  it('says what a suspension means', async () => {
+    fakeCustomer('customer');
+    renderApp({ path: '/account', sections });
+    expect(await screen.findByText('Suspended')).toBeInTheDocument();
+    expect(screen.getByText(/^You cannot book new shipments/)).toBeInTheDocument();
+  });
+});
+
 describe('saved addresses, for the customer', () => {
   it('adds one', async () => {
     const state = fakeCustomer('customer', []);
