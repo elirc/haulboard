@@ -1,7 +1,8 @@
-import type { ShipmentDetail } from '@haulboard/contracts';
+import type { ShipmentDetail, ShipmentLegView } from '@haulboard/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { failure, fakeApi, fakeAuth, person } from '../../../test/fake-api';
 import { renderApp } from '../../../test/render-app';
+import { formatDate } from '../../format';
 import { shipmentSections as sections } from './sections';
 
 const place = (name: string, city: string) => ({
@@ -63,6 +64,18 @@ const shipment = (changes: Partial<ShipmentDetail> = {}): ShipmentDetail => ({
     },
   ],
   ...changes,
+});
+
+const leg = (trackingNumber: string | null): ShipmentLegView => ({
+  id: 'leg-1',
+  sequence: 1,
+  carrier: { id: 'test', name: 'Test Carrier' },
+  carrierService: null,
+  trackingNumber,
+  status: 'booked',
+  statusOccurredAt: '2026-07-02T10:00:00.000Z',
+  origin: place('Test Warehouse', 'Portland'),
+  destination: place('Test Shop', 'Salem'),
 });
 
 const page = (items: unknown[]) => ({ body: { items, nextCursor: null } });
@@ -138,6 +151,41 @@ describe('the list of shipments', () => {
     expect(screen.queryByText('Test Kitchenware')).not.toBeInTheDocument();
   });
 
+  it('shows when it arrived or is expected, and nothing for a cancelled one', async () => {
+    const dates = {
+      promisedAt: '2026-07-06T12:00:00.000Z',
+      estimatedAt: '2026-07-07T12:00:00.000Z',
+    };
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments': () =>
+        page([
+          shipment({ ...dates, id: '1', reference: 'on its way' }),
+          shipment({
+            ...dates,
+            id: '2',
+            reference: 'arrived',
+            status: 'delivered',
+            deliveredAt: '2026-07-08T12:00:00.000Z',
+          }),
+          shipment({ ...dates, id: '3', reference: 'stopped', status: 'cancelled' }),
+        ]),
+    });
+    renderApp({ path: '/shipments', sections });
+    await screen.findByRole('link', { name: 'on its way' });
+
+    const column = screen
+      .getAllByRole('columnheader')
+      .findIndex((header) => header.textContent === 'Delivery');
+    const delivery = (reference: string) => {
+      const row = screen.getByRole('link', { name: reference }).closest('tr')!;
+      return row.cells[column]!;
+    };
+    expect(delivery('on its way')).toHaveTextContent(formatDate(dates.estimatedAt));
+    expect(delivery('arrived')).toHaveTextContent(formatDate('2026-07-08T12:00:00.000Z'));
+    expect(delivery('stopped')).toHaveTextContent('–');
+  });
+
   it('comes back from a shipment with the same filters', async () => {
     fakeApi({
       ...fakeAuth(person('dispatcher')).routes,
@@ -202,6 +250,11 @@ describe('one shipment', () => {
     );
   });
 
+  it('tells a customer to contact us when there is a problem', async () => {
+    open('customer', shipment({ status: 'exception' }));
+    expect(await screen.findByText(/Contact us if you want to cancel it/)).toBeInTheDocument();
+  });
+
   it('explains an unknown shipment', async () => {
     fakeApi({
       ...fakeAuth(person('customer')).routes,
@@ -241,6 +294,35 @@ describe('cancelling', () => {
       expect(screen.queryByRole('button', { name: 'Cancel shipment' })).not.toBeInTheDocument(),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['customer', 'has a label', leg('TRACK-1'), /is already bought, so cancelling costs \$15\.00/],
+    ['customer', 'has none yet', leg(null), /free until the label is bought.* costs \$15\.00/],
+    ['dispatcher', 'has a label', leg('TRACK-1'), null],
+  ] as const)('tells a %s about the fee when a shipment %s', async (role, _, one, text) => {
+    fakeApi({
+      ...fakeAuth(person(role)).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: shipment({ legs: [one] }) }),
+    });
+    const { user } = renderApp({ path: '/shipments/shipment-1', sections });
+    await user.click(await screen.findByRole('button', { name: 'Cancel shipment' }));
+    const dialog = screen.getByRole('dialog');
+    if (text) expect(within(dialog).getByText(text)).toBeInTheDocument();
+    else expect(within(dialog).queryByText(/costs/)).not.toBeInTheDocument();
+  });
+
+  it('knows about a label that was bought after the page was loaded', async () => {
+    let current = shipment({ legs: [leg(null)] });
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: current }),
+    });
+    const { user } = renderApp({ path: '/shipments/shipment-1', sections });
+    const button = await screen.findByRole('button', { name: 'Cancel shipment' });
+    current = shipment({ legs: [leg('TRACK-1')] });
+    await user.click(button);
+    expect(await screen.findByText(/already bought/)).toBeInTheDocument();
   });
 
   it('explains when the shipment was picked up in the meantime', async () => {

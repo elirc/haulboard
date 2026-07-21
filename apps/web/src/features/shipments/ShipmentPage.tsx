@@ -24,7 +24,7 @@ import {
 } from '../../components';
 import { formatDimensions, formatMoney, formatServiceLevel, formatWeight } from '../../format';
 import { useCurrentUser } from '../../session/session';
-import { CancelDialog } from './CancelDialog';
+import { CancelDialog, CONTACT_US } from './CancelDialog';
 import { ShipmentHistory } from './ShipmentHistory';
 import type { FromShipmentList } from './ShipmentsPage';
 import styles from './ShipmentPage.module.css';
@@ -54,6 +54,11 @@ export function ShipmentPage() {
   }
 
   const shipment = query.data;
+  function askToCancel() {
+    setCancelling(true);
+    // The label may have been bought since the page was loaded, and that costs a fee.
+    void query.refetch();
+  }
   return (
     <>
       <PageHeader
@@ -61,7 +66,7 @@ export function ShipmentPage() {
         back={back}
         actions={
           canCancel(shipment.status, role) && (
-            <Button variant="danger" onClick={() => setCancelling(true)}>
+            <Button variant="danger" onClick={askToCancel}>
               Cancel shipment
             </Button>
           )
@@ -70,6 +75,7 @@ export function ShipmentPage() {
         <StatusBadge status={shipment.status} /> since{' '}
         <DateTime value={shipment.statusOccurredAt} />
       </PageHeader>
+      {shipment.status === 'exception' && role === 'customer' && <p>{CONTACT_US}</p>}
 
       <div className={styles.columns}>
         <div className={styles.main}>
@@ -119,6 +125,9 @@ export function ShipmentPage() {
   );
 }
 
+const isOnTheWay = ({ status, deliveredAt }: ShipmentDetail) =>
+  status !== 'cancelled' && !deliveredAt;
+
 function detailsOf(shipment: ShipmentDetail) {
   return {
     Customer: shipment.customer.name,
@@ -129,9 +138,10 @@ function detailsOf(shipment: ShipmentDetail) {
     Created: <DateTime value={shipment.createdAt} />,
     Booked: <DateTime value={shipment.bookedAt} />,
     Promised: <DateTime value={shipment.promisedAt} dateOnly />,
-    ...(shipment.deliveredAt
-      ? { Delivered: <DateTime value={shipment.deliveredAt} /> }
-      : { Estimated: <DateTime value={shipment.estimatedAt} dateOnly /> }),
+    ...(shipment.deliveredAt && { Delivered: <DateTime value={shipment.deliveredAt} /> }),
+    ...(isOnTheWay(shipment) && {
+      Estimated: <DateTime value={shipment.estimatedAt} dateOnly />,
+    }),
   };
 }
 
