@@ -59,6 +59,8 @@ enum MessageStatus {
   queued
   sent
   failed
+  /// Taken back before it was sent.
+  withdrawn
 
   @@map("message_status")
 }
@@ -74,7 +76,7 @@ model OutboundMessage {
   /// Which text it is, such as "shipment.exception".
   template   String
   subject    String?
-  /// Erased when `secret` is set and the message is sent or given up.
+  /// Erased when `secret` is set and the message is no longer queued.
   body       String?
   /// The body holds something only the recipient may see, such as a password link.
   secret     Boolean        @default(false)

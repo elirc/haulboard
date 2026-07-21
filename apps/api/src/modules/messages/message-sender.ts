@@ -70,30 +70,35 @@ export class MessageSender implements JobProcessor, OnModuleInit {
   }
 
   private async deliver(message: OutboundMessage): Promise<void> {
-    // Checked here and not when the message is written, because a retry can end up at night.
-    if (message.timeZone) {
-      const now = new Date();
-      const sendAt = afterQuietHours(now, message.timeZone);
-      if (sendAt > now) return this.update(message, { sendAt });
-    }
-
     const attempts = message.attempts + 1;
-    let providerId: string;
+    const now = new Date();
+    let sendAt = now;
+    let providerId = '';
     try {
-      providerId = await this.provider.send(
-        { ...message, body: message.body ?? '', attempt: attempts },
-        AbortSignal.timeout(SEND_TIMEOUT_MS),
-      );
+      // Checked here and not when the message is written, because a retry can end up at night.
+      if (message.timeZone) sendAt = afterQuietHours(now, message.timeZone);
+      if (sendAt <= now) {
+        providerId = await this.provider.send(
+          { ...message, body: message.body ?? '', attempt: attempts },
+          AbortSignal.timeout(SEND_TIMEOUT_MS),
+        );
+      }
     } catch (error) {
       return this.recordFailure(message, attempts, error as Error);
     }
-    await this.update(message, {
-      status: 'sent',
-      attempts,
-      providerId,
-      sentAt: new Date(),
-      lastError: null,
-      ...withoutSecret(message),
+    if (sendAt > now) return this.updateQueued(message, { sendAt });
+
+    // Also when somebody withdrew it a moment ago, because it did go out.
+    await this.prisma.client.outboundMessage.update({
+      where: { id: message.id },
+      data: {
+        status: 'sent',
+        attempts,
+        providerId,
+        sentAt: new Date(),
+        lastError: null,
+        ...withoutSecret(message),
+      },
     });
   }
 
@@ -102,19 +107,20 @@ export class MessageSender implements JobProcessor, OnModuleInit {
     const failure = { attempts, lastError: error.message };
     if (error instanceof MessageRejectedError || attempts >= MAX_ATTEMPTS) {
       this.logger.error(`${label} failed for good after ${attempts} tries: ${error.message}`);
-      await this.update(message, { ...failure, status: 'failed', ...withoutSecret(message) });
+      await this.updateQueued(message, { ...failure, status: 'failed', ...withoutSecret(message) });
     } else {
       this.logger.warn(`${label} try ${attempts}: ${error.message}`);
       const sendAt = new Date(Date.now() + backoffDelay(attempts, BACKOFF_MS));
-      await this.update(message, { ...failure, sendAt });
+      await this.updateQueued(message, { ...failure, sendAt });
     }
   }
 
-  private async update(
+  /** A message that was withdrawn in the meantime stays withdrawn. */
+  private async updateQueued(
     { id }: OutboundMessage,
-    data: Prisma.OutboundMessageUpdateInput,
+    data: Prisma.OutboundMessageUpdateManyMutationInput,
   ): Promise<void> {
-    await this.prisma.client.outboundMessage.update({ where: { id }, data });
+    await this.prisma.client.outboundMessage.updateMany({ where: { id, status: 'queued' }, data });
   }
 }
 

@@ -4,8 +4,11 @@ import { pageQuerySchema } from './common';
 export const MESSAGE_CHANNELS = ['email', 'sms'] as const;
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 
-/** `queued` messages wait for their first try, for a retry, or for the end of the night. */
-export const MESSAGE_STATUSES = ['queued', 'sent', 'failed'] as const;
+/**
+ * `queued` messages wait for their first try, for a retry, or for the end of the night.
+ * `withdrawn` ones were taken back before that, for example because the number was removed.
+ */
+export const MESSAGE_STATUSES = ['queued', 'sent', 'failed', 'withdrawn'] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 
 /** `GET /api/admin/messages`, newest first. */

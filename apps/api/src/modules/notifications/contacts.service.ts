@@ -2,6 +2,7 @@ import type { NotificationContact, NotificationContactInput } from '@haulboard/c
 import { Injectable } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
+import { MessagesService } from '../messages/messages.service';
 
 export interface Phone {
   number: string;
@@ -11,7 +12,10 @@ export interface Phone {
 /** Where people get their texts. */
 @Injectable()
 export class NotificationContactsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly messages: MessagesService,
+  ) {}
 
   async get(auth: AuthContext): Promise<NotificationContact> {
     const saved = await this.prisma.client.notificationContact.findUnique({
@@ -20,13 +24,18 @@ export class NotificationContactsService {
     return { phone: saved?.phone ?? null, timeZone: saved?.timeZone ?? null };
   }
 
+  /** Texts that wait for the morning do not go to a number that is no longer theirs. */
   async set(auth: AuthContext, input: NotificationContactInput): Promise<NotificationContact> {
-    const { phone, timeZone } = await this.prisma.client.notificationContact.upsert({
-      where: { userId: auth.actorId },
-      create: { ...input, userId: auth.actorId },
-      update: input,
+    const userId = auth.actorId;
+    return this.prisma.transaction(async (tx) => {
+      const { phone, timeZone } = await tx.notificationContact.upsert({
+        where: { userId },
+        create: { ...input, userId },
+        update: input,
+      });
+      await this.messages.withdraw(tx, { userId, channel: 'sms', exceptTo: phone ?? undefined });
+      return { phone, timeZone };
     });
-    return { phone, timeZone };
   }
 
   /** By user id. Users without a phone number are not in the map. */

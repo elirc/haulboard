@@ -168,7 +168,8 @@ that someone gave us for texts.
 
 `outbound_messages` has one row per email or text and is also the queue for them:
 the `messages` job sends the rows whose `send_at` has passed. Rows with `secret` set
-lose their body once they are sent or given up.
+lose their body once they are no longer `queued`. While the worker stands still, nothing
+is sent, so a password link in such a row stays readable for as long as that takes.
 
 **Rate cards.** A card belongs to one customer, or to nobody: that is the default
 card, used by every customer without a card of their own. `valid_from` and

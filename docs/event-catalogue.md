@@ -102,6 +102,9 @@ in the transaction of the change they are about. Any module may call it. The
   8 tries, a little over two hours, the message is `failed`. A recipient that the
   provider rejects fails at once.
 - Texts are not sent between 21:00 and 08:00 where the recipient is.
+- `MessagesService.withdraw(tx, filter)` takes back what still waits. We do that when
+  somebody removes or changes their number, when a user is disabled, and when a newer
+  password link replaces an older one.
 - A message can go out twice if a worker stops between sending it and saving that. The
   provider gets the same message id on every try, so that it can drop the second one.
 

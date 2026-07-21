@@ -2,7 +2,7 @@
 CREATE TYPE "message_channel" AS ENUM ('email', 'sms');
 
 -- CreateEnum
-CREATE TYPE "message_status" AS ENUM ('queued', 'sent', 'failed');
+CREATE TYPE "message_status" AS ENUM ('queued', 'sent', 'failed', 'withdrawn');
 
 -- AlterTable
 ALTER TABLE "notification_preferences" ADD COLUMN     "email" BOOLEAN,

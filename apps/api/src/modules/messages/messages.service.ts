@@ -1,5 +1,5 @@
-import type { MessageQuery, OutboundMessageItem, Page } from '@haulboard/contracts';
-import type { OutboundMessage } from '@haulboard/db';
+import type { MessageChannel, MessageQuery, OutboundMessageItem, Page } from '@haulboard/contracts';
+import type { OutboundMessage, Prisma } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { scopeToTenant } from '../../platform/auth/tenant';
@@ -20,7 +20,7 @@ export interface NewEmail extends NewMessageBase {
   subject: string;
   /**
    * The body holds something only the recipient may see, such as a password link. Support
-   * never sees it, and we erase it when the message is sent or given up.
+   * never sees it, and we erase it when the message is sent, given up or withdrawn.
    */
   secret?: boolean;
 }
@@ -33,6 +33,15 @@ export interface NewText extends NewMessageBase {
 
 export type NewMessage = NewEmail | NewText;
 
+/** Which waiting messages of a user to take back. Every one of them when only the user is given. */
+export interface WithdrawFilter {
+  userId: string;
+  channel?: MessageChannel;
+  templates?: readonly string[];
+  /** Leaves messages to this address or number alone. */
+  exceptTo?: string;
+}
+
 @Injectable()
 export class MessagesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -43,6 +52,26 @@ export class MessagesService {
    */
   async queue(tx: Tx, messages: NewMessage[]): Promise<void> {
     await tx.outboundMessage.createMany({ data: messages });
+  }
+
+  /**
+   * Takes back what was not sent yet. Whoever makes a message wrong calls this, in the same
+   * transaction: the user removed the number, or a newer link replaces the one in it. A
+   * message that the job is sending at this moment still goes out.
+   */
+  async withdraw(tx: Tx, { userId, channel, templates, exceptTo }: WithdrawFilter): Promise<void> {
+    const waiting: Prisma.OutboundMessageWhereInput = {
+      status: 'queued',
+      userId,
+      channel,
+      template: templates && { in: [...templates] },
+      recipient: exceptTo === undefined ? undefined : { not: exceptTo },
+    };
+    await tx.outboundMessage.updateMany({
+      where: { ...waiting, secret: true },
+      data: { status: 'withdrawn', body: null },
+    });
+    await tx.outboundMessage.updateMany({ where: waiting, data: { status: 'withdrawn' } });
   }
 
   async list(auth: AuthContext, query: MessageQuery): Promise<Page<OutboundMessageItem>> {
