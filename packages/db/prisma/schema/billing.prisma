@@ -45,7 +45,7 @@ enum ChargeType {
   accessorial
   storage
   adjustment
-  /// The fee for stopping a shipment after its label was bought.
+  /// The fee when a customer stops a shipment after its label was bought.
   cancellation
 
   @@map("charge_type")
@@ -65,7 +65,7 @@ model Charge {
   /// Below zero only for an adjustment.
   amountCents Int        @map("amount_cents")
   currency    String     @db.Char(3)
-  /// When the service happened. An invoice period goes by this, not by `created_at`.
+  /// When the service happened. The first invoice whose period ends after this can take it.
   incurredAt  DateTime   @map("incurred_at") @db.Timestamptz(3)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 

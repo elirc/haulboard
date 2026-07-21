@@ -179,13 +179,16 @@ until midnight UTC.
 
 **Charges.** A charge belongs to one customer, usually for one shipment (storage has
 none), and has a type: `base`, `fuel`, `accessorial`, `storage`, `adjustment` or
-`cancellation`. A delivery creates `base` and `fuel`, a cancellation after the label
-was bought creates `cancellation`, and a unique index allows each of these once per
-shipment. `base` and `fuel` add up to the price agreed at booking, if there was one.
+`cancellation`. A delivery creates `base` and `fuel`. A customer who cancels after the
+label was bought gets a `cancellation` charge. A unique index allows each of these once
+per shipment. `base` and `fuel` add up to the price agreed at booking, if there was one.
 Charges never change. A correction is a new `adjustment`, below zero for a credit.
 
-An invoice collects uninvoiced charges for a period, by `incurred_at`. That is when the
-service happened, not when we heard about it. An issued invoice never changes either.
+An invoice collects every charge of a customer that is not on an invoice yet and was
+incurred before the end of the period, however old it is. `incurred_at` is when the
+service happened, not when we heard about it: a delivery of 30 June that a carrier
+reports on 1 July is on the June invoice, or on the next one if June is already out. An
+issued invoice never changes either.
 
 ## Expected volume
 
