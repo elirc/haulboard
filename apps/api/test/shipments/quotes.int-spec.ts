@@ -224,6 +224,17 @@ describe('quotes', () => {
       ]);
       const { body: booked } = await client.get(`/api/quotes/${result.id}`).expect(200);
       expect(booked.shipmentId).toBe(shipment.id);
+
+      const audit = await t.prisma.auditLog.findMany({
+        where: { entityType: 'shipment', entityId: shipment.id },
+        orderBy: { id: 'asc' },
+      });
+      const { reference } = shipment;
+      const actorId = client.userId;
+      expect(audit).toMatchObject([
+        { action: 'shipment.created', actorId, details: { reference } },
+        { action: 'shipment.booked', actorId, details: { reference, from: 'created' } },
+      ]);
     });
 
     it('books once, even with two clicks at the same time', async () => {
