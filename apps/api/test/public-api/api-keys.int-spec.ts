@@ -61,6 +61,26 @@ describe('API keys', () => {
     await use(key).expect(200);
   });
 
+  // On purpose, see "An API key belongs to the account" in docs/decisions-log.md.
+  // Sessions end when a user is disabled, keys do not.
+  it('outlive the person who created them', async () => {
+    const leaver = await t.as('customer', ours.id);
+    const { id, key } = await create(leaver);
+    await admin.post(`/api/users/${leaver.userId}/disable`).expect(200);
+    await leaver.get('/api/api-keys').expect(401);
+
+    await use(key).expect(200);
+    const row = (await list(client)).find((item) => item.id === id);
+    expect(row!.createdBy.id).toBe(leaver.userId);
+  });
+
+  it('can still read when the account is suspended', async () => {
+    const { id } = await t.createCustomer();
+    const { key } = await create(await t.as('customer', id));
+    await admin.post(`/api/customers/${id}/suspend`, { reason: 'Unpaid' }).expect(200);
+    await use(key).expect(200);
+  });
+
   it('stop working with the next request after they are revoked', async () => {
     const { id, key } = await create(client);
     await use(key).expect(200);
