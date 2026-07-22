@@ -308,7 +308,7 @@ describe('cancelling', () => {
     const { user } = renderApp({ path: '/shipments/shipment-1', sections });
     await user.click(await screen.findByRole('button', { name: 'Cancel shipment' }));
     const dialog = screen.getByRole('dialog');
-    if (text) expect(within(dialog).getByText(text)).toBeInTheDocument();
+    if (text) expect(dialog).toHaveAccessibleDescription(text);
     else expect(within(dialog).queryByText(/costs/)).not.toBeInTheDocument();
   });
 

@@ -4,7 +4,12 @@ import styles from './Dialog.module.css';
 
 interface DialogProps {
   title: string;
-  children: ReactNode;
+  /**
+   * What people have to know before they answer. Screen readers read it out when the
+   * dialog opens. They skip the rest, because the focus goes to the first field or button.
+   */
+  description?: ReactNode;
+  children?: ReactNode;
   /** The button that does the work. Give a form in the dialog an `id` and the button `form={id}`. */
   action?: ReactNode;
   /** Text of the button that closes the dialog. */
@@ -25,6 +30,7 @@ interface DialogProps {
  */
 export function Dialog({
   title,
+  description,
   children,
   action,
   closeLabel = 'Cancel',
@@ -33,6 +39,7 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
 
   // A layout effect cleans up while the element is still in the page. Closing it later
   // than that would lose the focus.
@@ -47,6 +54,7 @@ export function Dialog({
       ref={ref}
       className={styles.dialog}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         if (busy) event.preventDefault();
       }}
@@ -62,7 +70,14 @@ export function Dialog({
       <h2 className={styles.title} id={titleId}>
         {title}
       </h2>
-      <div className={styles.body}>{children}</div>
+      <div className={styles.body}>
+        {description && (
+          <div className={styles.description} id={descriptionId}>
+            {description}
+          </div>
+        )}
+        {children}
+      </div>
       <div className={styles.buttons}>
         <Button disabled={busy} onClick={onClose}>
           {closeLabel}

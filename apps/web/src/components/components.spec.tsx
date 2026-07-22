@@ -68,18 +68,22 @@ describe('Dialog', () => {
       <>
         <Button onClick={() => setOpen(true)}>Cancel shipment</Button>
         {open && (
-          <Dialog title="Cancel this shipment?" closeLabel="Keep it" onClose={() => setOpen(false)}>
-            The carrier will be told.
-          </Dialog>
+          <Dialog
+            title="Cancel this shipment?"
+            description="The carrier will be told."
+            closeLabel="Keep it"
+            onClose={() => setOpen(false)}
+          />
         )}
       </>
     );
   }
 
-  it('is named by its title and closes', async () => {
+  it('is named by its title, reads its description out and closes', async () => {
     render(<Example />);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel shipment' }));
-    expect(screen.getByRole('dialog', { name: 'Cancel this shipment?' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Cancel this shipment?' });
+    expect(dialog).toHaveAccessibleDescription('The carrier will be told.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
