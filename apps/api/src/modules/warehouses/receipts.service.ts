@@ -113,7 +113,8 @@ export class ReceiptsService {
     if (!row) throw new NotFoundError('Receipt');
     const customers = await this.customers.refs([row.customerId]);
     const detail = toDetail(row, customers.get(row.customerId)!);
-    return seesAllAccounts(caller) ? { ...detail, dockBin: row.dockBin } : detail;
+    if (seesAllAccounts(caller)) return { ...detail, dockBin: row.dockBin };
+    return row.status === 'completed' ? detail : withoutCounts(detail);
   }
 
   /** The goods stand in this dock bin. Can be corrected until the receipt is completed. */
@@ -139,18 +140,21 @@ export class ReceiptsService {
   /** Sets the counted totals of these items. An item without a line gets one, expecting 0. */
   async count(caller: Caller, id: string, { lines }: CountReceiptInput): Promise<ReceiptDetail> {
     await this.prisma.transaction(async (tx) => {
-      const { status, customerId } = await this.lockOpen(tx, caller, id);
+      const { status, customerId, lines: before } = await this.lockOpen(tx, caller, id);
       if (status === 'expected') throw notArrived();
+      const countedById = caller.kind === 'user' ? caller.actorId : null;
+      assertNoCountIsLost(before, lines, countedById);
       await assertSkusOf(tx, customerId, lines);
       const values = lines.map(
         (line) =>
-          Prisma.sql`(${id}::uuid, ${customerId}::uuid, ${line.skuId}::uuid, 0, ${line.countedQuantity}::int)`,
+          Prisma.sql`(${id}::uuid, ${customerId}::uuid, ${line.skuId}::uuid, 0, ${line.countedQuantity}::int, ${countedById}::uuid)`,
       );
       await tx.$executeRaw`
         INSERT INTO inbound_receipt_lines
-          (receipt_id, customer_id, sku_id, expected_quantity, counted_quantity)
+          (receipt_id, customer_id, sku_id, expected_quantity, counted_quantity, counted_by_id)
         VALUES ${Prisma.join(values)}
-        ON CONFLICT (receipt_id, sku_id) DO UPDATE SET counted_quantity = EXCLUDED.counted_quantity`;
+        ON CONFLICT (receipt_id, sku_id) DO UPDATE
+        SET counted_quantity = EXCLUDED.counted_quantity, counted_by_id = EXCLUDED.counted_by_id`;
       await tx.inboundReceipt.update({ where: { id }, data: { status: 'counting' } });
     });
     return this.get(caller, id);
@@ -223,6 +227,31 @@ export class ReceiptsService {
 const notArrived = () =>
   new ConflictError('This receipt has not arrived yet. Choose its dock bin first', 'not_arrived');
 
+/**
+ * Two people can count the same item, each on another pallet. The second has to know, also
+ * when both pallets have the same number. The same number from the same person is a repeat.
+ */
+function assertNoCountIsLost(
+  before: LockedReceipt['lines'],
+  lines: CountReceiptInput['lines'],
+  countedById: string | null,
+): void {
+  const stored = new Map(before.map((line) => [line.skuId, line]));
+  const changed = lines.flatMap(({ skuId, countedQuantity, previousCount }) => {
+    const line = stored.get(skuId);
+    const current = line?.countedQuantity ?? null;
+    const isRepeat = current === countedQuantity && line?.countedById === countedById;
+    return current === previousCount || isRepeat ? [] : [{ skuId, countedQuantity: current }];
+  });
+  if (changed.length > 0) {
+    throw new ConflictError(
+      'Somebody else has counted this too. Check whether it was the same goods',
+      'count_changed',
+      changed,
+    );
+  }
+}
+
 /** The foreign key says the same, without telling which item it is. */
 async function assertSkusOf(tx: Tx, customerId: string, lines: { skuId: string }[]): Promise<void> {
   const skuIds = lines.map(({ skuId }) => skuId);
@@ -261,5 +290,14 @@ function toDetail(row: DetailRow, customer: CustomerRef): ReceiptDetail {
       countedQuantity,
       difference: countedQuantity === null ? null : countedQuantity - expectedQuantity,
     })),
+  };
+}
+
+/** For customers. Half of a count looks as if goods were missing. */
+function withoutCounts(detail: ReceiptDetail): ReceiptDetail {
+  const announced = detail.lines.filter((line) => line.expectedQuantity > 0);
+  return {
+    ...detail,
+    lines: announced.map((line) => ({ ...line, countedQuantity: null, difference: null })),
   };
 }

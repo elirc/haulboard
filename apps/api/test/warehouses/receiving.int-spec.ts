@@ -48,13 +48,17 @@ describe('receiving', () => {
   type Announced = Awaited<ReturnType<typeof announce>>;
   const arrive = ({ url, dock }: Announced) =>
     staff.post(`${url}/arrive`, { dockBinId: dock.id }).expect(200);
-  const count = ({ url, skuIds }: Announced, ...counts: number[]) =>
-    staff
-      .post(`${url}/counts`, {
-        lines: counts.map((countedQuantity, index) => ({ skuId: skuIds[index], countedQuantity })),
-      })
-      .expect(200);
   const lineOf = (lines: ReceiptLine[], skuId: string) => lines.find(({ sku }) => sku.id === skuId);
+  /** Reads the receipt first, as a screen does. */
+  async function count({ url, skuIds }: Announced, ...counts: number[]) {
+    const { body } = await staff.get(url).expect(200);
+    const lines = counts.map((countedQuantity, index) => ({
+      skuId: skuIds[index],
+      countedQuantity,
+      previousCount: lineOf(body.lines, skuIds[index]!)?.countedQuantity ?? null,
+    }));
+    return staff.post(`${url}/counts`, { lines }).expect(200);
+  }
 
   const completedEvents = (id: string) =>
     t.prisma.outboxEvent.findMany({ where: { type: 'receipt.completed', aggregateId: id } });
@@ -160,13 +164,50 @@ describe('receiving', () => {
       expect(lineOf(body.lines, second)?.countedQuantity).toBe(20);
     });
 
+    it('does not let one count replace another that the person has not seen', async () => {
+      const receipt = await announce(50);
+      const skuId = receipt.skuIds[0]!;
+      await arrive(receipt);
+      const send = (countedQuantity: number, previousCount: number | null) =>
+        staff.post(`${receipt.url}/counts`, { lines: [{ skuId, countedQuantity, previousCount }] });
+
+      // Two people, two pallets, and both screens show no count yet.
+      const answers = await Promise.all([send(30, null), send(20, null)]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const [accepted, refused] = answers[0].status === 200 ? answers : answers.reverse();
+      const stored = lineOf(accepted!.body.lines, skuId)!.countedQuantity!;
+      expect(refused!.body.error).toMatchObject({
+        code: 'count_changed',
+        details: [{ skuId, countedQuantity: stored }],
+      });
+
+      const { body } = await send(50, stored).expect(200);
+      expect(lineOf(body.lines, skuId)?.difference).toBe(0);
+      // The same form once more, after a lost answer.
+      await send(50, stored).expect(200);
+    });
+
+    it('knows a repeat from a second pallet with the same number', async () => {
+      const receipt = await announce(60);
+      const lines = [{ skuId: receipt.skuIds[0], countedQuantity: 30, previousCount: null }];
+      await arrive(receipt);
+      await staff.post(`${receipt.url}/counts`, { lines }).expect(200);
+      await staff.post(`${receipt.url}/counts`, { lines }).expect(200);
+
+      const colleague = await t.as('warehouse');
+      const { body } = await colleague.post(`${receipt.url}/counts`, { lines }).expect(409);
+      expect(body.error.code).toBe('count_changed');
+    });
+
     it('adds a line for an item that nobody announced', async () => {
       const receipt = await announce(1);
       const { id: skuId } = await createSku(t, customer.id);
       await arrive(receipt);
       await count(receipt, 1);
       const { body } = await staff
-        .post(`${receipt.url}/counts`, { lines: [{ skuId, countedQuantity: 7 }] })
+        .post(`${receipt.url}/counts`, {
+          lines: [{ skuId, countedQuantity: 7, previousCount: null }],
+        })
         .expect(200);
       expect(lineOf(body.lines, skuId)).toMatchObject({
         expectedQuantity: 0,
@@ -181,7 +222,7 @@ describe('receiving', () => {
 
     it('goes in order: arrive, count, complete, and then no more changes', async () => {
       const receipt = await announce(2);
-      const lines = [{ skuId: receipt.skuIds[0], countedQuantity: 2 }];
+      const lines = [{ skuId: receipt.skuIds[0], countedQuantity: 2, previousCount: null }];
       const tooEarly = await staff.post(`${receipt.url}/counts`, { lines }).expect(409);
       expect(tooEarly.body.error.code).toBe('not_arrived');
       await staff.post(`${receipt.url}/complete`).expect(409);
@@ -277,7 +318,9 @@ describe('receiving', () => {
       const { id: skuId } = await createSku(t, stranger.id);
       await arrive(receipt);
       await staff
-        .post(`${receipt.url}/counts`, { lines: [{ skuId, countedQuantity: 1 }] })
+        .post(`${receipt.url}/counts`, {
+          lines: [{ skuId, countedQuantity: 1, previousCount: null }],
+        })
         .expect(422);
       await expect(
         t.prisma.inboundReceiptLine.create({
@@ -286,15 +329,29 @@ describe('receiving', () => {
       ).rejects.toMatchObject({ code: 'P2003' });
     });
 
-    it('shows customers the counts but not the bins, and leaves the work to staff', async () => {
+    it('shows customers the result, but no bins and no half counts', async () => {
       const receipt = await announce(2);
       await customerUser.post(`${receipt.url}/arrive`, { dockBinId: receipt.dock.id }).expect(403);
       await arrive(receipt);
       await count(receipt, 1);
-      const { body } = await customerUser.get(receipt.url).expect(200);
-      expect(body.lines[0].difference).toBe(-1);
-      expect(body).not.toHaveProperty('dockBin');
+      const extra = { skuId: (await createSku(t, customer.id)).id, countedQuantity: 3 };
+      await staff
+        .post(`${receipt.url}/counts`, { lines: [{ ...extra, previousCount: null }] })
+        .expect(200);
+
+      const during = await customerUser.get(receipt.url).expect(200);
+      expect(during.body.status).toBe('counting');
+      expect(during.body.lines).toEqual([
+        expect.objectContaining({ expectedQuantity: 2, countedQuantity: null, difference: null }),
+      ]);
+      expect(during.body).not.toHaveProperty('dockBin');
       await customerUser.post(`${receipt.url}/complete`).expect(403);
+
+      await staff.post(`${receipt.url}/complete`).expect(200);
+      const after = await customerUser.get(receipt.url).expect(200);
+      expect(after.body.lines).toHaveLength(2);
+      expect(lineOf(after.body.lines, receipt.skuIds[0]!)?.difference).toBe(-1);
+      expect(after.body).not.toHaveProperty('dockBin');
       await customerUser.get(`/api/warehouses/${receipt.warehouse.id}/putaway`).expect(403);
     });
 

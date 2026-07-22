@@ -123,6 +123,11 @@ Rules for code that changes stock:
   with an adjustment.
 - Completing locks the receipt and does nothing when it is completed already, so the
   goods come in once.
+- A count is a total. Whoever sends one says which count they saw before, and is refused
+  when somebody else has counted in between, so that two people who share a line do not
+  overwrite each other.
+- Customers see the counts when the receipt is completed. Before that, half of a count
+  would look as if goods were missing.
 - An item that nobody announced gets a line with `expected_quantity` 0.
 - **Putaway has no table.** The list of work is the available stock in the dock bins, and
   putting away is a `move` to a storage bin. We suggest a bin that has the same item, and

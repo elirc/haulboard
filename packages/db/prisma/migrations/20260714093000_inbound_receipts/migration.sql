@@ -32,6 +32,7 @@ CREATE TABLE "inbound_receipt_lines" (
     "customer_id" UUID NOT NULL,
     "expected_quantity" INTEGER NOT NULL,
     "counted_quantity" INTEGER,
+    "counted_by_id" UUID,
 
     CONSTRAINT "inbound_receipt_lines_pkey" PRIMARY KEY ("receipt_id","sku_id")
 );
@@ -58,7 +59,7 @@ ALTER TABLE "inbound_receipts" ADD CONSTRAINT "inbound_receipts_customer_id_fkey
 ALTER TABLE "inbound_receipts" ADD CONSTRAINT "inbound_receipts_warehouse_id_fkey" FOREIGN KEY ("warehouse_id") REFERENCES "warehouses"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "inbound_receipts" ADD CONSTRAINT "inbound_receipts_dock_bin_id_fkey" FOREIGN KEY ("dock_bin_id") REFERENCES "bins"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "inbound_receipts" ADD CONSTRAINT "inbound_receipts_dock_bin_id_fkey" FOREIGN KEY ("dock_bin_id") REFERENCES "bins"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "inbound_receipt_lines" ADD CONSTRAINT "inbound_receipt_lines_receipt_id_customer_id_fkey" FOREIGN KEY ("receipt_id", "customer_id") REFERENCES "inbound_receipts"("id", "customer_id") ON DELETE RESTRICT ON UPDATE CASCADE;

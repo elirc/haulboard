@@ -37,13 +37,16 @@ describe('createReceiptSchema', () => {
 });
 
 describe('countReceiptSchema', () => {
+  const accepts = (line: object) => countReceiptSchema.safeParse({ lines: [line] }).success;
+
   it('takes zero, for what did not come', () => {
-    expect(countReceiptSchema.safeParse({ lines: [{ skuId, countedQuantity: 0 }] }).success).toBe(
-      true,
-    );
-    expect(countReceiptSchema.safeParse({ lines: [{ skuId, countedQuantity: -1 }] }).success).toBe(
-      false,
-    );
+    expect(accepts({ skuId, countedQuantity: 0, previousCount: null })).toBe(true);
+    expect(accepts({ skuId, countedQuantity: -1, previousCount: null })).toBe(false);
+  });
+
+  it('wants to know which count the person saw', () => {
+    expect(accepts({ skuId, countedQuantity: 5, previousCount: 3 })).toBe(true);
+    expect(accepts({ skuId, countedQuantity: 5 })).toBe(false);
   });
 });
 
