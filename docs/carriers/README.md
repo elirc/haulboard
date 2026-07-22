@@ -89,7 +89,8 @@ same methods and raise the same four errors, see
 - After 5 failures in a row, no calls for 30 seconds. Then one call may try. The API
   and the worker count separately.
 - A refused login counts as an outage and not as a rejection. The same call works once
-  the login is right.
+  the login is right. It is not repeated: `retryAfterMs` says 5 minutes, because some
+  carriers lock an account after a few wrong logins.
 - One row in `carrier_calls` for every try.
 
 The client cannot know what is safe to repeat, so every call has to say it in

@@ -221,9 +221,15 @@ describe('CarrierHttpClient', () => {
     'does not blame the call when the login is refused with %i',
     async (status) => {
       replies = [answer(status), answer(status), answer(status)];
-      const error = await failure(client().call(write));
+      const error = await failure(client().call(read));
       expect(error).toBeInstanceOf(CarrierUnavailable);
-      expect(error).toMatchObject({ temporary: true, mayHaveWorked: false });
+      expect(error).toMatchObject({
+        temporary: true,
+        mayHaveWorked: false,
+        retryAfterMs: 5 * 60_000,
+      });
+      // The same login again could get us locked out.
+      expect(requests).toHaveLength(1);
     },
   );
 

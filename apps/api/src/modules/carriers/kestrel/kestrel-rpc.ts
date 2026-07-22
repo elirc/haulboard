@@ -5,6 +5,7 @@ import {
   CarrierRateLimited,
   CarrierRejected,
   CarrierUnavailable,
+  LOGIN_RETRY_MS,
   type CarrierError,
 } from '../carrier-errors';
 import {
@@ -75,9 +76,12 @@ export class KestrelRpc {
         if (!(error instanceof CarrierRejected) || error.code !== TOKEN_REFUSED) throw error;
         this.auth.forget(token);
         if (!isRepeated) continue;
-        const { mayHaveWorked } = error;
         const message = 'kestrel refuses the token that it just gave us';
-        throw new CarrierUnavailable('kestrel', message, { mayHaveWorked, cause: error });
+        throw new CarrierUnavailable('kestrel', message, {
+          mayHaveWorked: error.mayHaveWorked,
+          retryAfterMs: LOGIN_RETRY_MS,
+          cause: error,
+        });
       }
     }
   }
