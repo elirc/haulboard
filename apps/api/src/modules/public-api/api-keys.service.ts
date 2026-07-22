@@ -98,8 +98,13 @@ export class ApiKeysService {
     if (!row || row.revokedAt) return null;
 
     const { id, customerId, scopes, lastUsedAt } = row;
-    if (!lastUsedAt || now.getTime() - lastUsedAt.getTime() > TOUCH_INTERVAL_MS) {
-      await this.prisma.client.apiKey.updateMany({ where: { id }, data: { lastUsedAt: now } });
+    const old = new Date(now.getTime() - TOUCH_INTERVAL_MS);
+    if (!lastUsedAt || lastUsedAt < old) {
+      // The age again, because of many requests at once only the first has to write.
+      await this.prisma.client.apiKey.updateMany({
+        where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: old } }] },
+        data: { lastUsedAt: now },
+      });
     }
     return { id, customerId, scopes };
   }
