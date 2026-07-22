@@ -7,9 +7,10 @@ In development, the public API is at `http://localhost:3400/public/v1`.
 
 ## Keys
 
-A customer creates keys in the web app or with `POST /api/api-keys`. We show the whole key
-in that answer only. After that, the list shows its name, its last four characters and when
-it was last used. Send it with every request:
+Somebody with a login for the account creates a key with `POST /api/api-keys`. A page for
+it in the web app will follow. We show the whole key in that answer only. After that, the
+list shows its name, its last four characters and when it was last used. Send it with every
+request:
 
 ```bash
 curl http://localhost:3400/public/v1/shipments -H "Authorization: Bearer $HAULBOARD_KEY"
