@@ -20,13 +20,15 @@ The first three are temporary. The shared client repeats reads by itself. It
 repeats a write only when the carrier makes that safe: Pronghorn by
 `Idempotency-Key`, Tidewater by `reference` (one per leg, because a repeated
 reference returns the first booking). For Kestrel, the adapter calls
-`parcels.find` first.
+`parcels.find` first, creates once, and leaves the next try to the job.
 
 The leg's reference is the key at all three carriers, and it is used once. After a
-label is voided, the carrier still knows the old reference: Pronghorn and Tidewater
-return the dead booking. So a replacement is a new leg with its own reference. An
-adapter that gets a cancelled booking back raises `CarrierRejected`. Pronghorn's answer
-does not show that a label was voided. There, only `fetchLabel` notices.
+label is voided, Pronghorn and Tidewater still know the old reference and return the
+dead booking. So a replacement is a new leg with its own reference. An adapter that gets
+a cancelled booking back raises `CarrierRejected`. Pronghorn's answer does not show that
+a label was voided. There, only `fetchLabel` notices. Kestrel forgets the reference, and
+would sell a second label for it. So whoever buys a label checks right before the call
+that the leg still needs one.
 
 A shared HTTP client gives adapters timeouts, retries with backoff, a circuit
 breaker per carrier, and the call log.

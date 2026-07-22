@@ -118,7 +118,10 @@ describe('KestrelAdapter', () => {
 
     it('is missing for now when the login is wrong or Kestrel is down', async () => {
       const refused = { kind: 'unavailable', temporary: true, mayHaveWorked: false };
-      await expect(adapter({}, 'wrong').getRates(rateRequest())).rejects.toMatchObject(refused);
+      await expect(adapter({}, 'wrong').getRates(rateRequest())).rejects.toMatchObject({
+        ...refused,
+        retryAfterMs: 5 * 60_000,
+      });
       mock.control.setFailures({ errorRate: 1 });
       await expect(adapter().getRates(rateRequest())).rejects.toMatchObject(refused);
     });
@@ -163,7 +166,7 @@ describe('KestrelAdapter', () => {
           try {
             return (await kestrel.createLabel(labelRequest(reference))).trackingNumber;
           } catch (error) {
-            if (!(error instanceof CarrierError) || !error.temporary || attempt === 10) throw error;
+            if (!(error instanceof CarrierError) || !error.temporary || attempt === 20) throw error;
           }
         }
       };
@@ -176,6 +179,16 @@ describe('KestrelAdapter', () => {
       expect(counters.errors).toBeGreaterThan(0);
       expect(parcels.map(({ reference }) => reference)).toEqual(references);
       expect(parcels.map(({ trackingNumber }) => trackingNumber)).toEqual(numbers);
+    });
+
+    it('are in doubt when Kestrel does not say whether there is one already', async () => {
+      const kestrel = adapter();
+      mock.control.setFailures({ rateLimitPerMinute: 1 });
+      await kestrel.getRates(rateRequest());
+      await expect(kestrel.createLabel(labelRequest('SHP-1-1'))).rejects.toMatchObject({
+        kind: 'rate_limited',
+        mayHaveWorked: true,
+      });
     });
 
     it('name the field that is wrong', async () => {

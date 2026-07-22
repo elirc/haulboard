@@ -71,7 +71,10 @@ export interface CarrierAdapter {
 
   /**
    * Buys a label. Calling again with the same request returns the first label, so a job
-   * may repeat it, but only on the same day: Pronghorn forgets references after 24 hours.
+   * may repeat it. There are two limits. Pronghorn forgets references after 24 hours, so
+   * repeat it on the same day. And Kestrel forgets them after a void: it would sell us a
+   * second label for a leg that nobody needs any more. So read the state of the leg right
+   * before this call, and not when the job was queued.
    */
   createLabel(request: LabelRequest): Promise<CreatedLabel>;
 
@@ -85,6 +88,9 @@ export interface CarrierAdapter {
    * Events of these parcels, in no particular order. A number that the carrier does not
    * know has none. `since` saves work where the carrier supports it. Older events can
    * still come back, so tell them apart by `key`.
+   *
+   * It is all or nothing: when one call fails, the events that came before are lost too.
+   * So ask for a few parcels at a time, and save their events before the next ones.
    */
   fetchTracking(trackingNumbers: string[], since?: Date): Promise<CarrierEvent[]>;
 }
