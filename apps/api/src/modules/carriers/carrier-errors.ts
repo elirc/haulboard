@@ -47,6 +47,13 @@ export class CarrierUnavailable extends CarrierError {
   override readonly kind = 'unavailable';
 }
 
+/**
+ * The wait after a refused login. The same login is refused again, and some carriers lock
+ * an account after a few of those. Longer than any budget, so the client does not repeat
+ * the call, and a job learns when to come back.
+ */
+export const LOGIN_RETRY_MS = 5 * 60 * 1000;
+
 /** The carrier refused the call for now, and did nothing. */
 export class CarrierRateLimited extends CarrierError {
   override readonly kind = 'rate_limited';

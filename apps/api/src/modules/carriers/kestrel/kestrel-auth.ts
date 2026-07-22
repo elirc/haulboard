@@ -1,7 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type { CallOutcome, CarrierCallLog } from '../carrier-call-log';
-import { CarrierError, CarrierRateLimited, CarrierUnavailable } from '../carrier-errors';
+import {
+  CarrierError,
+  CarrierRateLimited,
+  CarrierUnavailable,
+  LOGIN_RETRY_MS,
+} from '../carrier-errors';
 import { retryAfterMs } from '../http/retry-after';
 
 /** A token is replaced this long before it expires, so that it does not expire on the way. */
@@ -104,6 +109,6 @@ export class KestrelAuth {
     // As for a 401 in the shared client: it is not about the call that needs the token.
     const message = `kestrel refuses our login (${status})`;
     this.logger.error(message);
-    return new CarrierUnavailable('kestrel', message);
+    return new CarrierUnavailable('kestrel', message, { retryAfterMs: LOGIN_RETRY_MS });
   }
 }

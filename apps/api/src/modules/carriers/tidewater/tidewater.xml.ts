@@ -5,6 +5,7 @@ import {
   CarrierRateLimited,
   CarrierRejected,
   CarrierUnavailable,
+  LOGIN_RETRY_MS,
   type CarrierError,
 } from '../carrier-errors';
 import type { HttpAnswer } from '../http/carrier-http-client';
@@ -84,7 +85,7 @@ function toError(fault: unknown): CarrierError {
     // As for a 401 in the shared client: it is not about this call.
     const problem = `tidewater refuses our login: ${message} (${code})`;
     logger.error(problem);
-    return new CarrierUnavailable('tidewater', problem);
+    return new CarrierUnavailable('tidewater', problem, { retryAfterMs: LOGIN_RETRY_MS });
   }
   return new CarrierRejected('tidewater', { code, message });
 }

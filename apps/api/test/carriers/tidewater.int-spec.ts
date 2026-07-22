@@ -172,7 +172,10 @@ describe('TidewaterAdapter', () => {
         kind: 'unavailable',
         temporary: true,
         mayHaveWorked: false,
+        retryAfterMs: 5 * 60_000,
       });
+      // The contract says not to repeat it.
+      expect(mock.control.state().counters.calls).toBe(1);
     });
   });
 

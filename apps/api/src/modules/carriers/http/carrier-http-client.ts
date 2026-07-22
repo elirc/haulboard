@@ -9,6 +9,7 @@ import {
   CarrierRejected,
   CarrierTimeout,
   CarrierUnavailable,
+  LOGIN_RETRY_MS,
   type Rejection,
 } from '../carrier-errors';
 import { CircuitBreaker, type CircuitSettings } from './circuit-breaker';
@@ -83,7 +84,7 @@ export function readJson<T>({ body }: HttpAnswer, schema: z.ZodType<T>): T {
 }
 
 /** Carriers send other things with a 200 as well, so look before you print it. */
-export const isPdf = ({ body }: HttpAnswer): boolean =>
+export const isPdf = ({ body }: Pick<HttpAnswer, 'body'>): boolean =>
   body.subarray(0, 5).equals(Buffer.from('%PDF-'));
 
 /**
@@ -253,7 +254,7 @@ export class CarrierHttpClient {
       // About our login and not about this call, so the same call works once that is fixed.
       const message = `${carrierId} refuses our login (${status})`;
       logger.error(message);
-      return new CarrierUnavailable(carrierId, message);
+      return new CarrierUnavailable(carrierId, message, { retryAfterMs: LOGIN_RETRY_MS });
     }
     let rejection: Rejection = { code: `HTTP_${status}` };
     try {
