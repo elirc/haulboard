@@ -63,6 +63,12 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
   return (
     <Dialog
       title={`Cancel ${shipment.reference}?`}
+      description={
+        <>
+          <p>This cannot be undone. To send the goods after all, create a new shipment.</p>
+          {fee && <p>{fee}</p>}
+        </>
+      }
       closeLabel="Keep it"
       busy={cancel.isPending}
       onClose={onClose}
@@ -72,8 +78,6 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
         </Button>
       }
     >
-      <p>This cannot be undone. To send the goods after all, create a new shipment.</p>
-      {fee && <p>{fee}</p>}
       <FormError error={cancel.error} />
       <form id={formId} onSubmit={submit}>
         <TextField

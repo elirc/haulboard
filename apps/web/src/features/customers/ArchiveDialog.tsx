@@ -24,6 +24,7 @@ export function ArchiveDialog({ path, address, onClose }: ArchiveDialogProps) {
   return (
     <Dialog
       title={`Archive ${address.label}?`}
+      description="You can no longer pick it for new shipments. Existing shipments keep it."
       closeLabel="Keep it"
       busy={archive.isPending}
       onClose={onClose}
@@ -33,7 +34,6 @@ export function ArchiveDialog({ path, address, onClose }: ArchiveDialogProps) {
         </Button>
       }
     >
-      <p>You can no longer pick it for new shipments. Existing shipments keep it.</p>
       <FormError error={archive.error} />
     </Dialog>
   );
