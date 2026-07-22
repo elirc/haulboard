@@ -9,7 +9,8 @@ import type {
 
 /*
  * Every field is named here, and nothing is spread. So a new field of the web app does not
- * become public by itself, and a renamed one does not compile.
+ * become public by itself, and a renamed one does not compile. Nor does a status or a
+ * service level that `v1` does not have: decide here what it is called for customers.
  */
 
 export function toShipmentV1(shipment: ShipmentSummary): ShipmentV1 {

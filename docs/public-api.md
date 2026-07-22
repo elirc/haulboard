@@ -157,8 +157,10 @@ Then `v2` starts next to `v1`:
 ### For us
 
 - The shapes of `v1` are in `packages/contracts/src/public-v1.ts`, apart from the types of
-  the web app. `shipment-v1.ts` in `modules/public-api/v1` translates field by field.
-  Renaming something inside must not reach a customer.
+  the web app, with lists of statuses and service levels of their own. `shipment-v1.ts` in
+  `modules/public-api/v1` translates field by field. Renaming something inside must not
+  reach a customer, and a new status does not compile until somebody decides what `v1`
+  calls it.
 - `shipments-v1.int-spec.ts` compares whole answers. A new field means a new line there. When
   a line has to be changed or removed, it is a new version.
 - A new route needs `@ApiKeyAuth('read')` or `@ApiKeyAuth('write')` on the method. The guard
