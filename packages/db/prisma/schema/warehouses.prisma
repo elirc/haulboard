@@ -147,7 +147,7 @@ model InboundReceipt {
 
   customer  Customer             @relation(fields: [customerId], references: [id])
   warehouse Warehouse            @relation(fields: [warehouseId], references: [id])
-  dockBin   Bin?                 @relation(fields: [dockBinId], references: [id])
+  dockBin   Bin?                 @relation(fields: [dockBinId], references: [id], onDelete: Restrict)
   lines     InboundReceiptLine[]
 
   // Target of the foreign key of the lines.
@@ -159,13 +159,14 @@ model InboundReceipt {
 
 /// Both foreign keys cover the customer, so a receipt cannot list the SKU of another one.
 model InboundReceiptLine {
-  receiptId        String @map("receipt_id") @db.Uuid
-  skuId            String @map("sku_id") @db.Uuid
-  customerId       String @map("customer_id") @db.Uuid
+  receiptId        String  @map("receipt_id") @db.Uuid
+  skuId            String  @map("sku_id") @db.Uuid
+  customerId       String  @map("customer_id") @db.Uuid
   /// 0 when it came without being announced.
-  expectedQuantity Int    @map("expected_quantity")
+  expectedQuantity Int     @map("expected_quantity")
   /// Null until somebody has counted it.
-  countedQuantity  Int?   @map("counted_quantity")
+  countedQuantity  Int?    @map("counted_quantity")
+  countedById      String? @map("counted_by_id") @db.Uuid
 
   receipt InboundReceipt @relation(fields: [receiptId, customerId], references: [id, customerId])
   sku     Sku            @relation(fields: [skuId, customerId], references: [id, customerId])

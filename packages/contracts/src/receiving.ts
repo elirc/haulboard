@@ -55,10 +55,20 @@ export type ArriveReceiptInput = z.infer<typeof arriveReceiptSchema>;
  * `POST /api/receipts/:id/counts`. The total that was counted, not an addition to an
  * earlier count. Lines that are left out stay as they are, and an item that nobody
  * announced gets a line of its own.
+ *
+ * `previousCount` is what the person saw, null when nobody had counted the item yet. It
+ * is refused when somebody else has counted in between, so that no count is lost.
+ * The same person can send the same count again.
  */
 export const countReceiptSchema = z.object({
   lines: z
-    .array(z.object({ skuId: id, countedQuantity: quantity.min(0) }))
+    .array(
+      z.object({
+        skuId: id,
+        countedQuantity: quantity.min(0),
+        previousCount: quantity.min(0).nullable(),
+      }),
+    )
     .min(1)
     .max(200)
     .refine(eachSkuOnce, ONCE),
@@ -81,9 +91,9 @@ export interface ReceiptSummary {
 
 export interface ReceiptLine {
   sku: SkuRef;
-  /** 0 for an item that came without being announced. */
+  /** 0 for an item that came without being announced. Customers see it when it is completed. */
   expectedQuantity: number;
-  /** Null until somebody has counted it. */
+  /** Null until somebody has counted it, and for customers until the receipt is completed. */
   countedQuantity: number | null;
   /** Counted minus expected: -2 when two are missing. Null until it is counted. */
   difference: number | null;
