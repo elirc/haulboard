@@ -10,28 +10,28 @@ import type {
 } from '../carrier-adapter';
 import type { CarrierCallLog } from '../carrier-call-log';
 import { CarrierError, CarrierRejected } from '../carrier-errors';
-import { readEach, type ClientSettings } from '../http/carrier-http-client';
+import { isPdf, readEach, type ClientSettings } from '../http/carrier-http-client';
 import { decimalToCents } from '../money';
 import { withServiceLevel } from '../vocabulary';
 import type { KestrelLogin } from './kestrel-auth';
 import { KestrelRpc, UNKNOWN_PARCEL } from './kestrel-rpc';
 import { KESTREL_VOCABULARY, kestrelScanSchema, toCarrierEvent } from './kestrel.events';
 
-/** How often we try to create a parcel before the caller has to try again later. */
-const CREATE_ATTEMPTS = 3;
-
-const ratesResult = z.array(
-  z.object({
-    product: z.string().min(1),
-    price: decimalToCents,
-    currency: z.string().length(3),
-    etaHours: z.number().int().nonnegative(),
-  }),
-);
+const rateSchema = z.object({
+  product: z.string().min(1),
+  price: decimalToCents,
+  currency: z.string().length(3),
+  etaHours: z.number().int().nonnegative(),
+});
 
 const parcelResult = z.object({ parcelRef: z.string().min(1) });
 
-const labelResult = z.object({ format: z.literal('PDF'), content: z.base64().min(1) });
+const labelResult = z.object({
+  content: z
+    .base64()
+    .transform((text) => Buffer.from(text, 'base64'))
+    .refine((body) => isPdf({ body }), 'Not a PDF'),
+});
 
 const cancelResult = z.object({ state: z.literal('CANCELLED') });
 
@@ -66,43 +66,31 @@ export class KestrelAdapter implements CarrierAdapter {
       operation: 'get_rates',
       method: 'rates.list',
       params: toParams(request),
-      result: ratesResult,
+      result: z.array(z.unknown()),
       canRepeat: true,
       interactive: true,
     });
-    const rates = result.map(({ product, price, currency, etaHours }) => ({
-      service: product,
-      amountCents: price,
-      currency,
-      transitHours: etaHours,
+    const rates = readEach(result, rateSchema, 'a Kestrel rate').map((rate) => ({
+      service: rate.product,
+      amountCents: rate.price,
+      currency: rate.currency,
+      transitHours: rate.etaHours,
     }));
     return withServiceLevel(this.carrierId, KESTREL_VOCABULARY, rates);
   }
 
   /**
-   * Kestrel creates a second parcel when it is asked twice. So we look before every try,
-   * also before the first one: the caller may be a job that was interrupted.
+   * Kestrel creates a second parcel when it is asked twice. So we look first, because an
+   * earlier try of the same job may have worked, and create only once. After a failure
+   * the job waits, comes back, and looks again.
    */
   async createLabel(request: LabelRequest): Promise<CreatedLabel> {
-    let mayHaveWorked = false;
-    try {
-      for (let attempt = 1; ; attempt++) {
-        const earlier = await this.findParcel(request.reference);
-        if (earlier) return toLabel(earlier);
-        mayHaveWorked = false; // Kestrel knows of no parcel, so the last try did nothing.
-        try {
-          return toLabel(await this.createParcel(request));
-        } catch (error) {
-          if (!(error instanceof CarrierError) || !error.mayHaveWorked) throw error;
-          mayHaveWorked = true;
-          if (attempt === CREATE_ATTEMPTS) throw error;
-        }
-      }
-    } catch (error) {
-      // When looking fails after a try, we still do not know what that try did.
-      if (error instanceof CarrierError) error.mayHaveWorked ||= mayHaveWorked;
+    const earlier = await this.findParcel(request.reference).catch((error: unknown) => {
+      // Without an answer, we do not know what an earlier try of the job did.
+      if (error instanceof CarrierError) error.mayHaveWorked = true;
       throw error;
-    }
+    });
+    return toLabel(earlier ?? (await this.createParcel(request)));
   }
 
   async fetchLabel({ trackingNumber }: { trackingNumber: string }): Promise<LabelFile> {
@@ -113,11 +101,7 @@ export class KestrelAdapter implements CarrierAdapter {
       result: labelResult,
       canRepeat: true,
     });
-    return {
-      status: 'ready',
-      contentType: 'application/pdf',
-      content: Buffer.from(content, 'base64'),
-    };
+    return { status: 'ready', contentType: 'application/pdf', content };
   }
 
   async voidLabel(trackingNumber: string): Promise<void> {
