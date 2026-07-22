@@ -81,8 +81,9 @@ const eventSchema = z.object({
   id: z.string().min(1),
   code: z.string().min(1),
   at: chicagoTime,
-  city: z.string().optional(),
-  state: z.string().optional(),
+  // The code matters more than the place, so a strange place does not cost us the event.
+  city: z.string().optional().catch(undefined),
+  state: z.string().optional().catch(undefined),
 });
 
 function toCarrierEvent(pro: string, event: z.infer<typeof eventSchema>): CarrierEvent {

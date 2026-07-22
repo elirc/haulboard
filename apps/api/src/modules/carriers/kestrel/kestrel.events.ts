@@ -22,7 +22,8 @@ export const kestrelScanSchema = z.object({
   code: z.string().min(1),
   /** Seconds since 1970. */
   ts: z.number().int().positive(),
-  place: z.string().nullish(),
+  // The code matters more than the place, so a strange place does not cost us the scan.
+  place: z.string().nullish().catch(null),
 });
 export type KestrelScan = z.infer<typeof kestrelScanSchema>;
 
