@@ -21,15 +21,13 @@ import {
 import { withServiceLevel } from '../vocabulary';
 import { PRONGHORN_VOCABULARY, pronghornEventSchema, toCarrierEvent } from './pronghorn.events';
 
-const ratesAnswer = z.object({
-  quotes: z.array(
-    z.object({
-      service: z.string().min(1),
-      amountCents: z.number().int().nonnegative(),
-      currency: z.string().length(3),
-      transitDays: z.number().int().nonnegative(),
-    }),
-  ),
+const ratesAnswer = z.object({ quotes: z.array(z.unknown()) });
+
+const quoteSchema = z.object({
+  service: z.string().min(1),
+  amountCents: z.number().int().nonnegative(),
+  currency: z.string().length(3),
+  transitDays: z.number().int().nonnegative(),
 });
 
 const shipmentAnswer = z.object({ trackingNumber: z.string().min(1), labelUrl: z.url() });
@@ -96,7 +94,8 @@ export class PronghornAdapter implements CarrierAdapter {
       interactive: true,
       read: (answer) => readJson(answer, ratesAnswer),
     });
-    const rates = quotes.map(({ transitDays, ...quote }) => ({
+    const readable = readEach(quotes, quoteSchema, 'a Pronghorn quote');
+    const rates = readable.map(({ transitDays, ...quote }) => ({
       ...quote,
       transitHours: transitDays * 24,
     }));
