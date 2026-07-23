@@ -37,6 +37,14 @@ describe('something new at Pronghorn', () => {
     expect(rates.map(({ service }) => service)).toEqual(['GROUND']);
   });
 
+  it('leaves out a quote that it cannot read, and keeps the others', async () => {
+    const quote = { service: 'GROUND', amountCents: 1240, currency: 'USD', transitDays: 4 };
+    answer = { quotes: [{ ...quote, service: 'EXPRESS', amountCents: 28.9 }, quote] };
+    const place = { postalCode: '60607', country: 'US' };
+    const rates = await pronghorn.getRates({ from: place, to: place, parcels: [] });
+    expect(rates.map(({ service }) => service)).toEqual(['GROUND']);
+  });
+
   it('keeps an event with an unknown status, without a meaning', async () => {
     answer = { events: [{ ...event, status: 'AT_LOCKER', location: undefined }] };
     expect(await pronghorn.fetchTracking(['PX123456789'])).toEqual([

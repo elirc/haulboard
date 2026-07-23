@@ -39,16 +39,12 @@ const VOCABULARY: Vocabulary = {
 /** Tidewater refuses to track more in one request. */
 const TRACK_LIMIT = 50;
 
-const rateResponse = z.object({
-  Rate: z
-    .array(
-      z.object({
-        code: z.string().min(1),
-        days: z.string().regex(/^\d+$/).transform(Number),
-        Total: z.object({ currency: z.string().length(3), '#text': decimalToCents }),
-      }),
-    )
-    .default([]),
+const rateResponse = z.object({ Rate: z.array(z.unknown()).default([]) });
+
+const rateSchema = z.object({
+  code: z.string().min(1),
+  days: z.string().regex(/^\d+$/).transform(Number),
+  Total: z.object({ currency: z.string().length(3), '#text': decimalToCents }),
 });
 
 const labelStatus = z.enum(['PENDING', 'READY', 'CANCELLED']);
@@ -159,7 +155,8 @@ export class TidewaterAdapter implements CarrierAdapter {
       schema: rateResponse,
       interactive: true,
     });
-    const rates = Rate.map(({ code, days, Total }) => ({
+    const readable = readEach(Rate, rateSchema, 'a Tidewater rate');
+    const rates = readable.map(({ code, days, Total }) => ({
       service: code,
       amountCents: Total['#text'],
       currency: Total.currency,
