@@ -17,6 +17,7 @@ import {
   type ClientSettings,
 } from '../http/carrier-http-client';
 import { decimalToCents } from '../money';
+import { readRates } from '../read-rates';
 import { meaningOf, withServiceLevel, type Vocabulary } from '../vocabulary';
 import { fromChicagoTime, toChicagoTime } from './chicago-time';
 import { element, readXml, textElement } from './tidewater.xml';
@@ -155,7 +156,7 @@ export class TidewaterAdapter implements CarrierAdapter {
       schema: rateResponse,
       interactive: true,
     });
-    const readable = readEach(Rate, rateSchema, 'a Tidewater rate');
+    const readable = readRates(this.carrierId, Rate, rateSchema);
     const rates = readable.map(({ code, days, Total }) => ({
       service: code,
       amountCents: Total['#text'],
