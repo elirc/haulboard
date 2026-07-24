@@ -18,6 +18,7 @@ import {
   type ClientSettings,
   type HttpAnswer,
 } from '../http/carrier-http-client';
+import { readRates } from '../read-rates';
 import { withServiceLevel } from '../vocabulary';
 import { PRONGHORN_VOCABULARY, pronghornEventSchema, toCarrierEvent } from './pronghorn.events';
 
@@ -94,7 +95,7 @@ export class PronghornAdapter implements CarrierAdapter {
       interactive: true,
       read: (answer) => readJson(answer, ratesAnswer),
     });
-    const readable = readEach(quotes, quoteSchema, 'a Pronghorn quote');
+    const readable = readRates(this.carrierId, quotes, quoteSchema);
     const rates = readable.map(({ transitDays, ...quote }) => ({
       ...quote,
       transitHours: transitDays * 24,

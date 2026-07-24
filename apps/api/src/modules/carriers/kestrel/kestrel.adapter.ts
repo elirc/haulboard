@@ -12,6 +12,7 @@ import type { CarrierCallLog } from '../carrier-call-log';
 import { CarrierError, CarrierRejected } from '../carrier-errors';
 import { isPdf, readEach, type ClientSettings } from '../http/carrier-http-client';
 import { decimalToCents } from '../money';
+import { readRates } from '../read-rates';
 import { withServiceLevel } from '../vocabulary';
 import type { KestrelLogin } from './kestrel-auth';
 import { KestrelRpc, UNKNOWN_PARCEL } from './kestrel-rpc';
@@ -70,7 +71,7 @@ export class KestrelAdapter implements CarrierAdapter {
       canRepeat: true,
       interactive: true,
     });
-    const rates = readEach(result, rateSchema, 'a Kestrel rate').map((rate) => ({
+    const rates = readRates(this.carrierId, result, rateSchema).map((rate) => ({
       service: rate.product,
       amountCents: rate.price,
       currency: rate.currency,

@@ -47,6 +47,12 @@ describe('KestrelAdapter, against a server that says what we want', () => {
     expect(rates).toMatchObject([{ service: 'NEXTDAY', amountCents: 1260 }]);
   });
 
+  it('does not say that it stays away from a route when all rates are unreadable', async () => {
+    answer = () => ({ result: [{ product: 'NEXTDAY', price: 12.6 }] });
+    await expect(kestrel.getRates(request)).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(methods).toEqual(['rates.list']);
+  });
+
   it('does not take something else for a label', async () => {
     const content = Buffer.from('<html>').toString('base64');
     answer = () => ({ result: { format: 'PDF', content } });
