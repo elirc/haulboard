@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
+import { retryAfterMs } from '../../../platform/http/retry-after';
 import type { CallOutcome, CarrierCallLog } from '../carrier-call-log';
 import {
   CarrierError,
@@ -7,7 +8,6 @@ import {
   CarrierUnavailable,
   LOGIN_RETRY_MS,
 } from '../carrier-errors';
-import { retryAfterMs } from '../http/retry-after';
 
 /** A token is replaced this long before it expires, so that it does not expire on the way. */
 const MARGIN_MS = 30_000;
