@@ -13,6 +13,15 @@ enum StopKind {
   @@map("stop_kind")
 }
 
+enum StopStatus {
+  planned
+  arrived
+  completed
+  failed
+
+  @@map("stop_status")
+}
+
 model Vehicle {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// What is painted on the door: "VAN-07".
@@ -90,20 +99,44 @@ model Route {
   @@map("routes")
 }
 
-/// One visit for one leg. A constraint in the migration keeps all stops of a leg on one route.
+/// One visit for one leg. A constraint in the migration keeps the open stops of a leg on
+/// one route. After a failed try, the leg can go on another one.
 model RouteStop {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  routeId   String   @map("route_id") @db.Uuid
-  legId     String   @map("leg_id") @db.Uuid
-  kind      StopKind
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  routeId       String     @map("route_id") @db.Uuid
+  legId         String     @map("leg_id") @db.Uuid
+  kind          StopKind
   /// Counts from 1.
-  position  Int
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  position      Int
+  status        StopStatus @default(planned)
+  /// Both by the clock of the driver's phone.
+  arrivedAt     DateTime?  @map("arrived_at") @db.Timestamptz(3)
+  finishedAt    DateTime?  @map("finished_at") @db.Timestamptz(3)
+  /// A sentence, because the customer reads it.
+  failureReason String?    @map("failure_reason")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  route Route       @relation(fields: [routeId], references: [id])
-  leg   ShipmentLeg @relation(fields: [legId], references: [id])
+  route Route            @relation(fields: [routeId], references: [id])
+  leg   ShipmentLeg      @relation(fields: [legId], references: [id])
+  proof ProofOfDelivery?
 
   @@unique([routeId, position])
   @@unique([routeId, legId, kind])
+  // The constraint has an index as well, but only for open stops.
+  @@index([legId])
   @@map("route_stops")
+}
+
+/// Who took the goods, with a photo, a signature or both. The keys are for FileStorage.
+model ProofOfDelivery {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stopId        String   @unique @map("stop_id") @db.Uuid
+  recipientName String   @map("recipient_name")
+  photoKey      String?  @map("photo_key")
+  signatureKey  String?  @map("signature_key")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  stop RouteStop @relation(fields: [stopId], references: [id])
+
+  @@map("proofs_of_delivery")
 }
