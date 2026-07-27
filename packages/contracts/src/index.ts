@@ -7,6 +7,7 @@ export * from './events';
 export * from './invoices';
 export * from './messages';
 export * from './notifications';
+export * from './orders';
 export * from './quotes';
 export * from './receiving';
 export * from './shipment-status';
