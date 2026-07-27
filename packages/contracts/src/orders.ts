@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { addressSchema, pageQuerySchema, searchSchema, type Address } from './common';
+import type { CustomerRef } from './customers';
+import { EACH_ITEM_ONCE, eachItemOnce, idSchema, MAX_LINES, quantitySchema } from './items';
+import { serviceLevelSchema, type ServiceLevel } from './shipments';
+import type { BinRef, SkuRef, WarehouseRef } from './warehouses';
+
+/**
+ * `new` until stock is reserved for it, `allocated` when every unit has a bin, `picking`
+ * from the first task that somebody takes, `picked` when no task is left.
+ */
+export const ORDER_STATUSES = ['new', 'allocated', 'picking', 'picked'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const PICK_STATUSES = ['open', 'claimed', 'done'] as const;
+export type PickStatus = (typeof PICK_STATUSES)[number];
+
+/** `POST /api/orders`. Asks us to send stock that we hold. */
+export const createOrderSchema = z.object({
+  /** Staff have to name the account. Ignored for customers, who only have one. */
+  customerId: idSchema.optional(),
+  warehouseId: idSchema,
+  shipTo: addressSchema,
+  serviceLevel: serviceLevelSchema.default('standard'),
+  /** The customer's own number, such as the order in their shop. */
+  customerRef: z.string().trim().min(1).max(100).optional(),
+  lines: z
+    .array(z.object({ skuId: idSchema, quantity: quantitySchema.min(1) }))
+    .min(1)
+    .max(MAX_LINES)
+    .refine(eachItemOnce, EACH_ITEM_ONCE),
+});
+/** What the client sends. */
+export type CreateOrderRequest = z.input<typeof createOrderSchema>;
+/** What the service gets, with the defaults filled in. */
+export type CreateOrderInput = z.output<typeof createOrderSchema>;
+
+/** `GET /api/orders`, newest first. */
+export const listOrdersQuerySchema = pageQuerySchema.extend({
+  status: z.enum(ORDER_STATUSES).optional(),
+  warehouseId: idSchema.optional(),
+  /** For staff. Ignored for customers. */
+  customerId: idSchema.optional(),
+  /** Part of our reference or of the customer's own. */
+  q: searchSchema,
+});
+export type ListOrdersQuery = z.output<typeof listOrdersQuerySchema>;
+
+export interface OrderSummary {
+  id: string;
+  reference: string;
+  customer: CustomerRef;
+  customerRef: string | null;
+  warehouse: WarehouseRef;
+  status: OrderStatus;
+  serviceLevel: ServiceLevel;
+  shipTo: Address;
+  allocatedAt: string | null;
+  createdAt: string;
+}
+
+export interface OrderLine {
+  sku: SkuRef;
+  quantity: number;
+}
+
+/** So many units of one item from one bin. A line has several when no bin has enough. */
+export interface OrderPick {
+  id: string;
+  sku: SkuRef;
+  bin: BinRef;
+  quantity: number;
+  status: PickStatus;
+}
+
+/** `GET /api/orders/:id`, and the answer to create and allocate. */
+export interface OrderDetail extends OrderSummary {
+  /** By item code. */
+  lines: OrderLine[];
+  /** By bin. Only for staff, like all bins. Empty until the order is allocated. */
+  picks?: OrderPick[];
+}

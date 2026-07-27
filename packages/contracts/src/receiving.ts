@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageQuerySchema, searchSchema } from './common';
 import type { CustomerRef } from './customers';
+import { EACH_ITEM_ONCE, eachItemOnce, idSchema, MAX_LINES, quantitySchema } from './items';
 import type { BinRef, BinStock, SkuRef, WarehouseRef } from './warehouses';
 
 /**
@@ -10,45 +11,36 @@ import type { BinRef, BinStock, SkuRef, WarehouseRef } from './warehouses';
 export const RECEIPT_STATUSES = ['expected', 'arrived', 'counting', 'completed'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 
-/** Ids are compared with each other here, and PostgreSQL returns them in lower case. */
-const id = z.uuid().toLowerCase();
-
-const quantity = z.number().int().max(1_000_000);
-
-const eachSkuOnce = (lines: { skuId: string }[]) =>
-  new Set(lines.map(({ skuId }) => skuId)).size === lines.length;
-const ONCE = 'Name each item once, with its total';
-
 /** `POST /api/receipts`. Announces goods that are on their way to a warehouse. */
 export const createReceiptSchema = z.object({
   /** Staff have to name the account. Ignored for customers, who only have one. */
-  customerId: id.optional(),
-  warehouseId: id,
+  customerId: idSchema.optional(),
+  warehouseId: idSchema,
   /** The customer's own number, such as a purchase order. */
   customerRef: z.string().trim().min(1).max(100).optional(),
   /** A day in the time zone of the warehouse. */
   expectedOn: z.iso.date().optional(),
   lines: z
-    .array(z.object({ skuId: id, expectedQuantity: quantity.min(1) }))
+    .array(z.object({ skuId: idSchema, expectedQuantity: quantitySchema.min(1) }))
     .min(1)
-    .max(200)
-    .refine(eachSkuOnce, ONCE),
+    .max(MAX_LINES)
+    .refine(eachItemOnce, EACH_ITEM_ONCE),
 });
 export type CreateReceiptInput = z.infer<typeof createReceiptSchema>;
 
 /** `GET /api/receipts`, newest first. */
 export const listReceiptsQuerySchema = pageQuerySchema.extend({
   status: z.enum(RECEIPT_STATUSES).optional(),
-  warehouseId: id.optional(),
+  warehouseId: idSchema.optional(),
   /** For staff. Ignored for customers. */
-  customerId: id.optional(),
+  customerId: idSchema.optional(),
   /** Part of our reference or of the customer's own. */
   q: searchSchema,
 });
 export type ListReceiptsQuery = z.output<typeof listReceiptsQuerySchema>;
 
 /** `POST /api/receipts/:id/arrive`. Sent again, it corrects the bin. */
-export const arriveReceiptSchema = z.object({ dockBinId: id });
+export const arriveReceiptSchema = z.object({ dockBinId: idSchema });
 export type ArriveReceiptInput = z.infer<typeof arriveReceiptSchema>;
 
 /**
@@ -64,14 +56,14 @@ export const countReceiptSchema = z.object({
   lines: z
     .array(
       z.object({
-        skuId: id,
-        countedQuantity: quantity.min(0),
-        previousCount: quantity.min(0).nullable(),
+        skuId: idSchema,
+        countedQuantity: quantitySchema.min(0),
+        previousCount: quantitySchema.min(0).nullable(),
       }),
     )
     .min(1)
-    .max(200)
-    .refine(eachSkuOnce, ONCE),
+    .max(MAX_LINES)
+    .refine(eachItemOnce, EACH_ITEM_ONCE),
 });
 export type CountReceiptInput = z.infer<typeof countReceiptSchema>;
 
@@ -144,11 +136,11 @@ export interface PutawayList {
  * dock no longer has 50, nothing moves, so a form that is sent twice counts once.
  */
 export const putAwaySchema = z.object({
-  skuId: id,
-  fromBinId: id,
-  toBinId: id,
-  quantity: quantity.min(1),
+  skuId: idSchema,
+  fromBinId: idSchema,
+  toBinId: idSchema,
+  quantity: quantitySchema.min(1),
   /** `onHand` of the dock bin, as the person saw it. */
-  expectedOnHand: quantity.min(1),
+  expectedOnHand: quantitySchema.min(1),
 });
 export type PutAwayInput = z.infer<typeof putAwaySchema>;
