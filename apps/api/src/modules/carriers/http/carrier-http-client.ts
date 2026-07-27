@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
+import { retryAfterMs } from '../../../platform/http/retry-after';
 import { backoffDelay } from '../../../platform/jobs/job-queue';
 import type { CallOutcome, CarrierCallLog } from '../carrier-call-log';
 import {
@@ -13,7 +14,6 @@ import {
   type Rejection,
 } from '../carrier-errors';
 import { CircuitBreaker, type CircuitSettings } from './circuit-breaker';
-import { retryAfterMs } from './retry-after';
 
 const logger = new Logger('CarrierHttpClient');
 
