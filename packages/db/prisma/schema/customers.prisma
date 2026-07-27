@@ -28,6 +28,7 @@ model Customer {
   receipts  InboundReceipt[]
   charges   Charge[]
   invoices  Invoice[]
+  orders    Order[]
 
   @@map("customers")
 }
