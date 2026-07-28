@@ -13,6 +13,13 @@ export type RouteStatus = (typeof ROUTE_STATUSES)[number];
 
 export const STOP_KINDS = ['pickup', 'delivery'] as const satisfies readonly StopKind[];
 
+export const STOP_STATUSES = ['planned', 'arrived', 'completed', 'failed'] as const;
+export type StopStatus = (typeof STOP_STATUSES)[number];
+
+/** Something is still to be done there. */
+export const isOpenStop = (status: StopStatus): boolean =>
+  status === 'planned' || status === 'arrived';
+
 export const MAX_ROUTE_STOPS = 100;
 
 /** Ids are compared with each other here, and PostgreSQL returns them in lower case. */
@@ -146,6 +153,10 @@ export interface RouteStopView {
   /** Counts from 1. */
   position: number;
   kind: StopKind;
+  status: StopStatus;
+  arrivedAt: string | null;
+  finishedAt: string | null;
+  failureReason: string | null;
   leg: { id: string; status: ShipmentStatus };
   shipment: { id: string; reference: string };
   customer: CustomerRef;
