@@ -19,3 +19,4 @@ export * from './shipment-status';
 export * from './shipments';
 export * from './users';
 export * from './warehouses';
+export * from './webhooks';
