@@ -9,7 +9,8 @@ file per domain. This page explains the shape and the conventions.
   high-volume tables (`tracking_events`, `stock_movements`, `audit_log`,
   `outbox_events`) use a `bigint` identity.
 - **References.** People use readable references: `SHP-00012345`, `INV-2026-000123`,
-  `ORD-0004512`, `RCV-00000871`. They come from sequences and are unique.
+  `ORD-0004512`, `RCV-00000871`. They come from sequences and are unique. Only invoice
+  numbers must not have gaps, so they come from `invoice_counters`.
 - **Money.** Integer minor units in `*_cents`, with a `currency` column. Never a float.
 - **Time.** `timestamptz`, stored in UTC. A warehouse has a time zone, used only
   for display and for daily cut-offs.
@@ -155,7 +156,7 @@ name, time).
 
 ## Billing, notifications and the rest
 
-`rate_cards`, `rate_card_lines`, `charges`, `invoices`, `invoice_lines`,
+`rate_cards`, `rate_card_lines`, `charges`, `invoices`, `invoice_counters`,
 `payments`, `notifications`, `notification_preferences`, `notification_contacts`,
 `outbound_messages`,
 `api_keys`, `idempotency_keys`, `audit_log`, `daily_shipment_stats`,
@@ -189,13 +190,18 @@ none), and has a type: `base`, `fuel`, `accessorial`, `storage`, `adjustment` or
 `cancellation`. A delivery creates `base` and `fuel`. A customer who cancels after the
 label was bought gets a `cancellation` charge. A unique index allows each of these once
 per shipment. `base` and `fuel` add up to the price agreed at booking, if there was one.
-Charges never change. A correction is a new `adjustment`, below zero for a credit.
+What a charge says never changes. A correction is a new `adjustment`, below zero for a credit.
 
-An invoice collects every charge of a customer that is not on an invoice yet and was
+**Invoices.** An invoice collects every charge of a customer that is not on an invoice yet and was
 incurred before the end of the period, however old it is. `incurred_at` is when the
 service happened, not when we heard about it: a delivery of 30 June that a carrier
 reports on 1 July is on the June invoice, or on the next one if June is already out. An
-issued invoice never changes either.
+issued invoice never changes either, apart from its status.
+
+There is no table for the lines. A charge has an `invoice_id`, so it cannot be on two
+invoices, and a foreign key over three columns keeps it with its own customer and
+currency. The name and email of the customer are copied to the invoice. The total is
+always above zero: when the credits are larger, everything waits for the next invoice.
 
 ## What we delete
 

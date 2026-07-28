@@ -52,8 +52,8 @@ enum ChargeType {
   @@map("charge_type")
 }
 
-/// What a customer owes us, or a credit. Charges are never changed: a correction is a
-/// new one. An index in the migration allows one base, one fuel and one cancellation
+/// What a customer owes us, or a credit. What a charge says never changes: a correction
+/// is a new one. It only gets its invoice, once. An index in the migration allows one base, one fuel and one cancellation
 /// charge per shipment.
 model Charge {
   id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -68,13 +68,64 @@ model Charge {
   currency    String     @db.Char(3)
   /// When the service happened. The first invoice whose period ends after this can take it.
   incurredAt  DateTime   @map("incurred_at") @db.Timestamptz(3)
+  /// Null until it is on an invoice.
+  invoiceId   String?    @map("invoice_id") @db.Uuid
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   customer Customer  @relation(fields: [customerId], references: [id])
   // Not SetNull: a charge always says what it is for.
   shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  // All three columns, so that it cannot be the invoice of another customer or currency.
+  invoice  Invoice?  @relation(fields: [invoiceId, customerId, currency], references: [id, customerId, currency], onDelete: Restrict)
 
   @@index([customerId, incurredAt])
   @@index([shipmentId])
+  @@index([invoiceId])
   @@map("charges")
+}
+
+enum InvoiceStatus {
+  issued
+  /// The due date has passed.
+  overdue
+
+  @@map("invoice_status")
+}
+
+/// Its lines are the charges that point to it. After it is issued, only `status` changes.
+model Invoice {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// INV-2026-000123, without gaps. See `InvoiceCounter`.
+  number       String        @unique
+  customerId   String        @map("customer_id") @db.Uuid
+  /// Name and email of the customer on the day of issue.
+  billingName  String        @map("billing_name")
+  billingEmail String        @map("billing_email")
+  currency     String        @db.Char(3)
+  /// Always above zero. Credits wait until there is something to take them off.
+  totalCents   Int           @map("total_cents")
+  status       InvoiceStatus @default(issued)
+  /// It took every charge from before this moment that was not on an invoice yet.
+  periodEnd    DateTime      @map("period_end") @db.Timestamptz(3)
+  issuedAt     DateTime      @map("issued_at") @db.Timestamptz(3)
+  /// The last day to pay, in UTC.
+  dueDate      DateTime      @map("due_date") @db.Date
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  charges  Charge[]
+
+  // Only for the foreign key of `charges`.
+  @@unique([id, customerId, currency])
+  @@index([customerId, periodEnd])
+  @@index([status, dueDate])
+  @@map("invoices")
+}
+
+/// One row per year. A sequence would leave a gap when a transaction fails. This row
+/// changes in the transaction of the invoice, so the number goes back.
+model InvoiceCounter {
+  year       Int @id
+  lastNumber Int @map("last_number")
+
+  @@map("invoice_counters")
 }

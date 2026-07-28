@@ -11,6 +11,8 @@ model Customer {
   code             String         @unique
   name             String
   status           CustomerStatus @default(active)
+  /// Rate cards, charges and invoices are in it, and a rate card in another currency never
+  /// applies. So it does not change, unless all of those can follow.
   currency         String         @default("USD") @db.Char(3)
   billingEmail     String         @map("billing_email")
   paymentTermsDays Int            @default(30) @map("payment_terms_days")
@@ -25,6 +27,7 @@ model Customer {
   rateCards RateCard[]
   receipts  InboundReceipt[]
   charges   Charge[]
+  invoices  Invoice[]
 
   @@map("customers")
 }
