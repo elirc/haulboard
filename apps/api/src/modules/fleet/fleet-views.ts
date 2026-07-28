@@ -45,10 +45,14 @@ export function toRouteSummary(row: RouteWithDriver): RouteSummary {
 export function toRouteDetail(row: RouteWithStops): RouteDetail {
   return {
     ...toRouteSummary(row),
-    stops: row.stops.map(({ id, position, kind, leg }) => ({
+    stops: row.stops.map(({ id, position, kind, status, leg, ...stop }) => ({
       id,
       position,
       kind,
+      status,
+      arrivedAt: stop.arrivedAt?.toISOString() ?? null,
+      finishedAt: stop.finishedAt?.toISOString() ?? null,
+      failureReason: stop.failureReason,
       leg: { id: leg.id, status: leg.status },
       shipment: leg.shipment,
       customer: leg.customer,

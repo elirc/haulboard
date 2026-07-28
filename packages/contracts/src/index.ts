@@ -4,6 +4,7 @@ export * from './auth';
 export * from './billing';
 export * from './common';
 export * from './customers';
+export * from './driver';
 export * from './events';
 export * from './fleet';
 export * from './invoices';
