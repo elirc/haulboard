@@ -20,3 +20,32 @@ model TrackingEvent {
   @@unique([carrierId, eventKey])
   @@map("tracking_events")
 }
+
+enum WebhookReceiptStatus {
+  pending
+  processed
+  failed
+
+  @@map("webhook_receipt_status")
+}
+
+/// One row per webhook request with a good signature, repeats included.
+model InboundWebhookReceipt {
+  id            BigInt               @id @default(autoincrement())
+  carrierId     String               @map("carrier_id")
+  headers       Json
+  /// As it came, so that it can be processed again.
+  body          String
+  /// Stays "pending" between tries.
+  status        WebhookReceiptStatus @default(pending)
+  /// Why the last try failed
+  error         String?
+  correlationId String?              @map("correlation_id")
+  receivedAt    DateTime             @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt   DateTime?            @map("processed_at") @db.Timestamptz(3)
+
+  carrier Carrier @relation(fields: [carrierId], references: [id])
+
+  @@index([status, receivedAt])
+  @@map("inbound_webhook_receipts")
+}

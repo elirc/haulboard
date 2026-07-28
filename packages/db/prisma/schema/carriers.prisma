@@ -5,10 +5,11 @@ model Carrier {
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  quoteOptions   QuoteOption[]
-  legs           ShipmentLeg[]
-  trackingEvents TrackingEvent[]
-  calls          CarrierCall[]
+  quoteOptions    QuoteOption[]
+  legs            ShipmentLeg[]
+  trackingEvents  TrackingEvent[]
+  webhookReceipts InboundWebhookReceipt[]
+  calls           CarrierCall[]
 
   @@map("carriers")
 }
