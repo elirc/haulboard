@@ -44,3 +44,38 @@ model CarrierCall {
   @@index([carrierId, startedAt(sort: Desc)])
   @@map("carrier_calls")
 }
+
+enum LabelStatus {
+  /// We have no tracking number yet.
+  requested
+  /// The carrier has the booking and still makes the document.
+  pending
+  ready
+  buy_failed
+  voided
+  void_failed
+
+  @@map("label_status")
+}
+
+/// One for each leg that an outside carrier moves. The tracking number is on the leg.
+model CarrierLabel {
+  legId        String      @id @map("leg_id") @db.Uuid
+  status       LabelStatus @default(requested)
+  /// Set while the carrier may have a booking that we know nothing about.
+  askedAt      DateTime?   @map("asked_at") @db.Timestamptz(3)
+  /// Until then, one worker talks to the carrier about this label, and the others wait.
+  claimedUntil DateTime?   @map("claimed_until") @db.Timestamptz(3)
+  labelUrl     String?     @map("label_url")
+  contentType  String?     @map("content_type")
+  /// The document. Do not select it for a list.
+  content      Bytes?
+  /// For our staff. It can hold the words of the carrier.
+  lastError    String?     @map("last_error")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  leg ShipmentLeg @relation(fields: [legId], references: [id])
+
+  @@map("carrier_labels")
+}

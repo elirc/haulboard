@@ -119,11 +119,14 @@ model ShipmentLeg {
   statusOccurredAt DateTime     @default(now()) @map("status_occurred_at") @db.Timestamptz(3)
   origin         Json
   destination    Json
+  /// When a dispatcher put other legs in its place. It stays, because its carrier knows it.
+  replacedAt     DateTime?      @map("replaced_at") @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  shipment Shipment @relation(fields: [shipmentId], references: [id])
-  carrier  Carrier  @relation(fields: [carrierId], references: [id])
+  shipment Shipment      @relation(fields: [shipmentId], references: [id])
+  carrier  Carrier       @relation(fields: [carrierId], references: [id])
+  label    CarrierLabel?
   stops    RouteStop[]
 
   @@unique([shipmentId, sequence])
