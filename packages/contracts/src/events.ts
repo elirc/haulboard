@@ -40,8 +40,11 @@ export interface DomainEventPayloads {
   'tracking.event_recorded': {
     shipmentId: string;
     legId: string | null;
+    carrierId: string;
     /** Our status, or null when the carrier's code does not map to one. */
     status: ShipmentStatus | null;
+    /** A sentence for the customer, or null when we do not know the code. */
+    description: string | null;
     location: string | null;
     occurredAt: string;
     receivedAt: string;
