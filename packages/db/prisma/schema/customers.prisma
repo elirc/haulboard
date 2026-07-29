@@ -21,6 +21,7 @@ model Customer {
 
   users     User[]
   addresses CustomerAddress[]
+  webhooks  WebhookSubscription[]
   quotes    Quote[]
   shipments Shipment[]
   skus      Sku[]

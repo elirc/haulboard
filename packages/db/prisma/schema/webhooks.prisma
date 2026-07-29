@@ -1,0 +1,73 @@
+enum WebhookStatus {
+  active
+  /// By the customer.
+  paused
+  /// By us, because every try failed for days.
+  disabled
+
+  @@map("webhook_status")
+}
+
+enum WebhookDeliveryStatus {
+  queued
+  delivered
+  failed
+
+  @@map("webhook_delivery_status")
+}
+
+model WebhookSubscription {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId          String        @map("customer_id") @db.Uuid
+  url                 String
+  description         String?
+  eventTypes          String[]      @map("event_types")
+  status              WebhookStatus @default(active)
+  /// We sign with it, so a hash is not enough. It is never shown again and never logged.
+  secret              String
+  /// Signs as well until `previous_secret_until`, to give receivers time to change over.
+  previousSecret      String?       @map("previous_secret")
+  previousSecretUntil DateTime?     @map("previous_secret_until") @db.Timestamptz(3)
+  /// Tries that failed since the last one that worked, and when the first of them was.
+  failedTries         Int           @default(0) @map("failed_tries")
+  failingSince        DateTime?     @map("failing_since") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer   Customer          @relation(fields: [customerId], references: [id])
+  deliveries WebhookDelivery[]
+
+  @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("webhook_subscriptions")
+}
+
+/// One event for one subscription. A queued row is also the queue: the `webhook-delivery`
+/// job sends what is due.
+model WebhookDelivery {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscriptionId String                @map("subscription_id") @db.Uuid
+  customerId     String                @map("customer_id") @db.Uuid
+  /// `public_id` of the event, or a new id for a test.
+  eventId        String                @map("event_id") @db.Uuid
+  eventType      String                @map("event_type")
+  /// Exactly what we send, on every try.
+  body           String
+  status         WebhookDeliveryStatus @default(queued)
+  attempts       Int                   @default(0)
+  nextTryAt      DateTime              @default(now()) @map("next_try_at") @db.Timestamptz(3)
+  responseStatus Int?                  @map("response_status")
+  /// The first 1 KB.
+  responseBody   String?               @map("response_body")
+  lastError      String?               @map("last_error")
+  correlationId  String?               @map("correlation_id")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  deliveredAt    DateTime?             @map("delivered_at") @db.Timestamptz(3)
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, eventId])
+  @@index([subscriptionId, createdAt(sort: Desc), id(sort: Desc)])
+  /// For the daily clean-up.
+  @@index([createdAt])
+  @@map("webhook_deliveries")
+}
