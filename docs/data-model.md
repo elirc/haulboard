@@ -65,8 +65,9 @@ erDiagram
   warehouses ||--o{ inbound_receipts : receives
   inbound_receipts ||--|{ inbound_receipt_lines : lists
   skus ||--o{ inbound_receipt_lines : "counted as"
+  customers ||--o{ orders : places
   orders ||--|{ order_lines : lists
-  orders ||--o{ pick_tasks : "picked by"
+  order_lines ||--o{ pick_tasks : "picked by"
   stock_levels ||--o{ pick_tasks : "allocated to"
   orders ||--o{ packages : "packed into"
   packages }o--o| shipments : "sent as"
@@ -98,7 +99,8 @@ Rules for code that changes stock:
   (`FOR NO KEY UPDATE`) in the order SKU, bin, and only then looks at the numbers.
   A number that you read before that, for a screen or to choose a bin, may be old.
 - **One call per transaction**, with all its lines. The fixed lock order prevents
-  deadlocks inside a call, not between two calls.
+  deadlocks inside a call, not between two calls. A second call is fine when it only
+  touches rows that the first one has locked.
 - **Your own row first.** Lock the order or receipt and check its status, then call
   `StockService`. It does not notice when the same work is sent twice.
 - **One cause from `reserve` to `ship`.** `reserved` is only a number. Who holds it is
@@ -133,6 +135,20 @@ Rules for code that changes stock:
 - **Putaway has no table.** The list of work is the available stock in the dock bins, and
   putting away is a `move` to a storage bin. We suggest a bin that has the same item, and
   otherwise an empty one. Bins have no size, so whether it fits is up to the person.
+
+### Orders and allocation
+
+An order starts as `new`. Allocating it reserves every unit and writes one `pick_tasks`
+row per item and bin, or changes nothing and names the items that are short.
+
+- Bins are chosen under the lock: `StockService.lockAvailable`, then the choice in
+  `pick-plan.ts`, then `reserve`. Choosing first and locking later would refuse an order
+  because of one bin, although the next bin has the goods.
+- Only `storage` bins count. Goods on the dock can always be put away, because no order
+  holds them.
+- We take one bin that has the whole quantity, and of several the one with the fewest
+  units. When none has enough, we start with the fullest.
+- A task remembers the bin of a reservation. Whoever moves reserved goods has to update it.
 
 ## Fleet tables
 

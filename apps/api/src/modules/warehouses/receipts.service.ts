@@ -19,6 +19,7 @@ import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
 import { CustomersService } from '../customers/customers.service';
 import { isForeignKeyViolation } from './db-errors';
+import { SkusService } from './skus.service';
 import { StockService } from './stock.service';
 
 const withWarehouse = {
@@ -48,6 +49,7 @@ export class ReceiptsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly customers: CustomersService,
+    private readonly skus: SkusService,
     private readonly stock: StockService,
     private readonly outbox: OutboxService,
   ) {}
@@ -59,7 +61,7 @@ export class ReceiptsService {
         customerForWrite(caller, input.customerId),
         tx,
       );
-      await assertSkusOf(tx, customer.id, lines);
+      await this.skus.assertOwned(tx, customer.id, lines);
       const receipt = await tx.inboundReceipt
         .create({
           data: {
@@ -144,7 +146,7 @@ export class ReceiptsService {
       if (status === 'expected') throw notArrived();
       const countedById = caller.kind === 'user' ? caller.actorId : null;
       assertNoCountIsLost(before, lines, countedById);
-      await assertSkusOf(tx, customerId, lines);
+      await this.skus.assertOwned(tx, customerId, lines);
       const values = lines.map(
         (line) =>
           Prisma.sql`(${id}::uuid, ${customerId}::uuid, ${line.skuId}::uuid, 0, ${line.countedQuantity}::int, ${countedById}::uuid)`,
@@ -249,20 +251,6 @@ function assertNoCountIsLost(
       'count_changed',
       changed,
     );
-  }
-}
-
-/** The foreign key says the same, without telling which item it is. */
-async function assertSkusOf(tx: Tx, customerId: string, lines: { skuId: string }[]): Promise<void> {
-  const skuIds = lines.map(({ skuId }) => skuId);
-  const found = await tx.sku.findMany({
-    where: { customerId, id: { in: skuIds } },
-    select: { id: true },
-  });
-  const known = new Set(found.map(({ id }) => id));
-  const unknown = skuIds.filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    throw new InvalidInputError('This account has no such item. Add it first', { skuIds: unknown });
   }
 }
 
