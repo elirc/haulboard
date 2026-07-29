@@ -39,7 +39,7 @@ every consumer has moved.
 | `shipment.cancelled` | shipments | reference, reason, cancelledBy (customer, staff or system) | carriers (void label), billing, webhooks, notifications |
 | `label.ready` | carriers | shipmentId, legId, trackingNumber | shipments, notifications |
 | `label.failed` | carriers | shipmentId, legId, operation (buy or void), reason | shipments, notifications |
-| `tracking.event_recorded` | tracking | shipmentId, legId, status (ours, or null), location, occurredAt, receivedAt | shipments |
+| `tracking.event_recorded` | tracking | shipmentId, legId, carrierId, status (ours, or null), description, location, occurredAt, receivedAt | shipments |
 | `route.started` | fleet | routeId, startedAt, stops (stopId, legId, kind) | shipments |
 | `stop.completed` | fleet | stopId, legId, kind, completedAt, podId | shipments, tracking |
 | `stop.failed` | fleet | stopId, legId, kind, failedAt, reason | shipments, notifications |
