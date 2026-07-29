@@ -27,6 +27,14 @@ export interface StockMove {
   expectedOnHand?: number;
 }
 
+/** A storage bin that has free units of an item. */
+export interface AvailableStock {
+  skuId: string;
+  binId: string;
+  binCode: string;
+  available: number;
+}
+
 export interface StockRequest<L> {
   /** Written to every movement. Not used for access checks, see StockService. */
   caller: Caller;
@@ -73,8 +81,9 @@ type LockedLevels = Map<string, LockedLevel>;
  *   line that failed. Let the error roll your transaction back.
  * - **One call per transaction, with all its lines.** A call locks its rows in a fixed
  *   order, so transactions queue up and never deadlock. A second call in the same
- *   transaction breaks that order. If you also lock a row of your own (an order, a
- *   receipt), lock it before you call.
+ *   transaction breaks that order, unless it only touches rows that you hold already,
+ *   as `reserve` does after `lockAvailable`. If you also lock a row of your own (an
+ *   order, a receipt), lock it before you call.
  * - **Not idempotent.** Receiving twice adds twice. Change the status of your own row
  *   in the same transaction, and check it under its lock.
  * - **No tenant check.** Pass SKU ids that you have read through `scopeToTenant`.
@@ -86,6 +95,25 @@ export class StockService {
   /** Goods arrive in a bin. They count as available at once. */
   async receive(tx: Tx, request: StockRequest<StockLine>): Promise<void> {
     await this.apply(tx, 'receive', request);
+  }
+
+  /**
+   * Where these items can be reserved in a warehouse. It locks what it returns, so the
+   * numbers are still true when you choose from them and call `reserve`. Only storage
+   * bins count: goods on the dock are about to move.
+   */
+  async lockAvailable(tx: Tx, warehouseId: string, skuIds: string[]): Promise<AvailableStock[]> {
+    return tx.$queryRaw<AvailableStock[]>`
+      SELECT l.sku_id AS "skuId", l.bin_id AS "binId", b.code AS "binCode",
+             l.on_hand - l.reserved AS available
+      FROM stock_levels l
+      JOIN bins b ON b.id = l.bin_id
+      WHERE l.sku_id IN (${Prisma.join(skuIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND b.warehouse_id = ${warehouseId}::uuid
+        AND b.kind = 'storage'
+        AND l.on_hand > l.reserved
+      ORDER BY l.sku_id, l.bin_id
+      FOR NO KEY UPDATE OF l`;
   }
 
   /** Promises available stock to someone. It stays where it is. */

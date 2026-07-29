@@ -11,9 +11,9 @@ import type { Sku as SkuRow } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { seesAllAccounts, type Caller } from '../../platform/auth/auth-context';
 import { customerForWrite, scopeToTenant } from '../../platform/auth/tenant';
-import { ConflictError, NotFoundError } from '../../platform/http/errors';
+import { ConflictError, InvalidInputError, NotFoundError } from '../../platform/http/errors';
 import { afterCursor, toPage } from '../../platform/http/pagination';
-import { PrismaService } from '../../platform/prisma/prisma.service';
+import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
 import { isForeignKeyViolation, isUniqueViolation } from './db-errors';
 
@@ -54,6 +54,25 @@ export class SkusService {
     const row = await this.prisma.client.sku.findFirst({ where: scopeToTenant(caller, { id }) });
     if (!row) throw new NotFoundError('SKU');
     return toSku(row);
+  }
+
+  /**
+   * For lists of items, such as an order. The foreign keys refuse the SKU of another
+   * customer too, without telling which one it is.
+   */
+  async assertOwned(tx: Tx, customerId: string, lines: { skuId: string }[]): Promise<void> {
+    const skuIds = lines.map(({ skuId }) => skuId);
+    const found = await tx.sku.findMany({
+      where: { customerId, id: { in: skuIds } },
+      select: { id: true },
+    });
+    const known = new Set(found.map(({ id }) => id));
+    const unknown = skuIds.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      throw new InvalidInputError('This account has no such item. Add it first', {
+        skuIds: unknown,
+      });
+    }
   }
 
   /** Where the SKU is. Customers get totals per warehouse, staff also see the bins. */
