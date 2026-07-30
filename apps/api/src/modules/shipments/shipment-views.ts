@@ -32,6 +32,7 @@ export const detailFields = {
   currency: true,
   // Only the name. Anything more about a carrier comes from its own module.
   legs: {
+    where: { replacedAt: null },
     orderBy: { sequence: 'asc' },
     include: { carrier: { select: { id: true, name: true } } },
   },
@@ -75,9 +76,10 @@ export function toDetail(row: DetailRow, customer: CustomerRef): ShipmentDetail 
     priceCents: row.priceCents,
     fuelCents: row.fuelCents,
     currency: row.currency,
-    legs: row.legs.map((leg) => ({
+    legs: row.legs.map((leg, index) => ({
       id: leg.id,
-      sequence: leg.sequence,
+      // The numbers in the table go on after a replacement, and carriers know those.
+      sequence: index + 1,
       carrier: leg.carrier,
       carrierService: leg.carrierService,
       trackingNumber: leg.trackingNumber,

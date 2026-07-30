@@ -30,6 +30,8 @@ export interface DomainEventPayloads {
     reason: string | null;
     cancelledBy: 'customer' | 'staff' | 'system';
   };
+  /** A dispatcher put new legs in the place of the old ones. `legIds` are the new ones. */
+  'shipment.legs_changed': { reference: string; legIds: string[] };
   'label.ready': { shipmentId: string; legId: string; trackingNumber: string };
   'label.failed': {
     shipmentId: string;

@@ -1,4 +1,9 @@
-import { canCancel, createShipmentSchema, listShipmentsQuerySchema } from './shipments';
+import {
+  canCancel,
+  createShipmentSchema,
+  listShipmentsQuerySchema,
+  replaceLegsSchema,
+} from './shipments';
 
 const address = {
   name: 'Fernwood Kitchenware',
@@ -59,5 +64,17 @@ describe('shipment schemas', () => {
       createdTo: '2026-07-01T00:00:00Z',
     });
     expect(result.success).toBe(false);
+  });
+
+  it('wants a hand-over after every leg but the last', () => {
+    const problems = (...handOvers: (object | undefined)[]) => {
+      const legs = handOvers.map((handOver) => ({ carrierId: 'own_fleet', handOver }));
+      return replaceLegsSchema.safeParse({ legs }).error?.issues.map(({ path }) => path.join('.'));
+    };
+    expect(problems(undefined)).toBeUndefined();
+    expect(problems(address, undefined)).toBeUndefined();
+    expect(problems(undefined, undefined)).toEqual(['legs.0.handOver']);
+    expect(problems(address, address)).toEqual(['legs.1.handOver']);
+    expect(problems()).toEqual(['legs']);
   });
 });

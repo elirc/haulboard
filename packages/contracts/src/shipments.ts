@@ -66,6 +66,38 @@ export function canCancel(status: ShipmentStatus, role: Role): boolean {
   return (role === 'dispatcher' || role === 'admin') && canTransition(status, 'cancelled');
 }
 
+/**
+ * `PUT /api/shipments/:id/legs`, in travel order. For dispatchers, from the booking until
+ * the first pickup. The legs that are there now are replaced, and their labels voided.
+ */
+export const replaceLegsSchema = z
+  .object({
+    legs: z
+      .array(
+        z.object({
+          carrierId: z.string().trim().min(1).max(50),
+          /** The carrier's name for the service. Our own fleet has none. */
+          carrierService: z.string().trim().min(1).max(100).optional(),
+          /** Where the goods change hands after this leg. Every leg but the last has one. */
+          handOver: addressSchema.optional(),
+        }),
+      )
+      .min(1)
+      .max(5),
+  })
+  .superRefine(({ legs }, ctx) => {
+    legs.forEach(({ handOver }, index) => {
+      const isLast = index === legs.length - 1;
+      if (isLast === (handOver === undefined)) return;
+      const message = isLast
+        ? 'The last leg ends at the destination'
+        : 'Say where the goods change hands';
+      ctx.addIssue({ code: 'custom', path: ['legs', index, 'handOver'], message });
+    });
+  });
+export type ReplaceLegsRequest = z.input<typeof replaceLegsSchema>;
+export type ReplaceLegsInput = z.output<typeof replaceLegsSchema>;
+
 /** One row of the list. Times are ISO 8601 in UTC. */
 export interface ShipmentSummary {
   id: string;
@@ -92,7 +124,7 @@ export interface ShipmentDetail extends ShipmentSummary {
   /** The part of `priceCents` that is fuel. Null when there is no price. */
   fuelCents: number | null;
   currency: string;
-  /** In travel order. Empty until the shipment is booked. */
+  /** In travel order. Empty until the shipment is booked. Replaced legs are left out. */
   legs: ShipmentLegView[];
   parcels: ParcelView[];
   /** In the order we recorded it, so each `from` is the `to` of the entry before. */
@@ -101,9 +133,11 @@ export interface ShipmentDetail extends ShipmentSummary {
 
 export interface ShipmentLegView {
   id: string;
+  /** From 1, without gaps. */
   sequence: number;
   carrier: { id: string; name: string };
   carrierService: string | null;
+  /** Null until the carrier has booked the leg, and always for our own fleet. */
   trackingNumber: string | null;
   status: ShipmentStatus;
   statusOccurredAt: string;

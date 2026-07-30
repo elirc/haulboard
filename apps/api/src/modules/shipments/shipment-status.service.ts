@@ -2,6 +2,7 @@ import {
   canCancel,
   canTransition,
   isFinalStatus,
+  type Address,
   type ShipmentStatus,
   type StatusSource,
 } from '@haulboard/contracts';
@@ -32,6 +33,18 @@ export type ShipmentTransition = { shipmentId: string } & (
   | { to: 'exception'; reason: string }
 );
 
+/** A leg that takes the place of others. */
+export interface NewLeg {
+  carrierId: string;
+  /** Null for our own fleet. */
+  carrierService: string | null;
+  origin: Address;
+  destination: Address;
+}
+
+/** Once the shipment has been in one of these, a carrier or a driver has the goods. */
+const MOVING: ShipmentStatus[] = ['picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
+
 interface Change {
   to: ShipmentStatus;
   occurredAt: Date;
@@ -49,8 +62,9 @@ interface Change {
  *   the decision is not possible.
  * - `recordLegStatus()` is for reports: carrier events, stops, labels. Late, repeated
  *   and impossible reports are normal, so it ignores them and says so.
+ * - `replaceLegs()` changes who moves the shipment, and leaves its status alone.
  *
- * Both take the caller's transaction and lock the shipment until it ends, so changes to
+ * All of them take the caller's transaction and lock the shipment until it ends, so changes to
  * one shipment happen one after the other. Keep that transaction short, and do not call
  * a carrier inside it. The history row and the domain events are part of it.
  *
@@ -131,6 +145,51 @@ export class ShipmentStatusService {
   }
 
   /**
+   * Puts new legs, in travel order, in the place of the current ones. Possible from the
+   * booking until the first pickup, otherwise ConflictError (`legs_fixed`). An exception
+   * stays until that pickup, as the status rules say.
+   *
+   * The old legs are cancelled and kept. Their carriers know them by their sequence, so
+   * the new ones count on from there.
+   */
+  async replaceLegs(tx: Tx, caller: Caller, shipmentId: string, plan: NewLeg[]): Promise<void> {
+    const shipment = await this.lock(tx, caller, shipmentId);
+    if (!(await this.isWaitingForPickup(tx, shipment))) {
+      throw new ConflictError(
+        'The legs can only change between the booking and the first pickup',
+        'legs_fixed',
+        { status: shipment.status },
+      );
+    }
+
+    const now = new Date();
+    await tx.shipmentLeg.updateMany({
+      where: { shipmentId, replacedAt: null },
+      data: { status: 'cancelled', statusOccurredAt: now, replacedAt: now },
+    });
+    const last = Math.max(0, ...shipment.legs.map(({ sequence }) => sequence));
+    const legs = await tx.shipmentLeg.createManyAndReturn({
+      data: plan.map((leg, index) => ({
+        ...leg,
+        shipmentId,
+        sequence: last + index + 1,
+        status: 'booked' as const,
+        statusOccurredAt: now,
+      })),
+      select: { id: true },
+    });
+    await this.outbox.publish(tx, {
+      type: 'shipment.legs_changed',
+      aggregate: { type: 'shipment', id: shipmentId },
+      customerId: shipment.customerId,
+      occurredAt: now,
+      payload: { reference: shipment.reference, legIds: legs.map(({ id }) => id) },
+    });
+    const carriers = plan.map(({ carrierId }) => carrierId);
+    await this.recordDecision(tx, caller, shipment, 'shipment.legs_replaced', { carriers });
+  }
+
+  /**
    * Applies one report to a leg, and lets the shipment follow its legs. The rules for
    * time and skipped steps are in `leg-rules.ts`. Safe to call twice with one report.
    */
@@ -189,6 +248,15 @@ export class ShipmentStatusService {
     });
     if (!shipment) throw new NotFoundError('Shipment');
     return shipment;
+  }
+
+  /** An exception can come before the pickup, such as a failed label, or after it. */
+  private async isWaitingForPickup(tx: Tx, { id, status }: LockedShipment): Promise<boolean> {
+    if (status !== 'exception') return status === 'booked';
+    const moved = await tx.shipmentStatusHistory.count({
+      where: { shipmentId: id, toStatus: { in: MOVING } },
+    });
+    return moved === 0;
   }
 
   /** Only a reopened shipment ever leaves `delivered`. */
