@@ -47,8 +47,8 @@ every consumer has moved.
 | `order.packed` | warehouses | orderId, packages | shipments |
 | `order.dispatched` | warehouses | orderId, shipmentIds | webhooks, reporting |
 | `stock.low` | warehouses | skuId, available, threshold | notifications |
-| `invoice.issued` | billing | invoiceId, totalCents, dueDate | notifications, webhooks |
-| `invoice.paid` | billing | invoiceId, paidAt | notifications |
+| `invoice.issued` | billing | invoiceId, number, totalCents, dueDate | notifications, webhooks |
+| `invoice.paid` | billing | invoiceId, number, paidAt | notifications |
 | `webhook.dead_lettered` | webhooks | deliveryId, subscriptionId, lastError | notifications |
 
 ### Notes
