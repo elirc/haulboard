@@ -18,6 +18,8 @@ const fields = z.object({
   /** "memory" runs jobs inside the process. Tests use it; nothing else should. */
   JOB_DRIVER: z.enum(['bullmq', 'memory']).default('bullmq'),
   OUTBOX_INTERVAL_MS: z.coerce.number().int().min(100).default(1000),
+  /** Photos and signatures. Stands in for an object store. Defaults to `storage` in the repository. */
+  STORAGE_DIR: z.string().default(resolve(__dirname, '../../../../storage')),
   /** How the mock email and SMS provider fails. See MockMessageProvider. */
   MESSAGE_FAILURES: z.enum(['none', 'flaky', 'down']).default('none'),
   /** How the mock payment provider fails. See MockPaymentProvider. */

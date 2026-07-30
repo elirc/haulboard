@@ -20,6 +20,7 @@ x-api-env: &api-env
   DATABASE_URL: postgresql://haulboard:haulboard@postgres:5432/haulboard
   REDIS_URL: redis://redis:6379
   WEB_ORIGIN: http://localhost:5400
+  STORAGE_DIR: /var/lib/haulboard
   MESSAGE_FAILURES: ${MESSAGE_FAILURES:-none}
   PAYMENT_FAILURES: ${PAYMENT_FAILURES:-none}
   <<: *carrier-logins
@@ -64,6 +65,7 @@ services:
     command: ['node', 'apps/api/dist/main.js']
     # This machine only. Everybody else comes through the web container, which adds their address.
     ports: ['127.0.0.1:3400:3400']
+    volumes: ['files:/var/lib/haulboard']
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -156,3 +158,4 @@ services:
 
 volumes:
   postgres-data:
+  files:
