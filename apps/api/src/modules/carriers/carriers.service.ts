@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../../platform/prisma/prisma.service';
+import { ConflictError, InvalidInputError } from '../../platform/http/errors';
+import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import type { CarrierAdapter, CarrierRate, RateRequest } from './carrier-adapter';
 import { CarrierError, type CarrierErrorKind } from './carrier-errors';
 
@@ -36,6 +37,21 @@ export class CarriersService {
   /** Null for our own fleet: we drive those legs, so there is nothing to buy or to ask. */
   adapterFor(carrierId: string): CarrierAdapter | null {
     return this.adapters.get(carrierId) ?? null;
+  }
+
+  /** Refuses carriers that do not exist or that we have switched off. Our fleet is one too. */
+  async requireActive(carrierIds: string[], tx?: Tx): Promise<void> {
+    const carriers = await (tx ?? this.prisma.client).carrier.findMany({
+      where: { id: { in: carrierIds } },
+      select: { id: true, name: true, active: true },
+    });
+    const unknown = carrierIds.find((id) => !carriers.some((carrier) => carrier.id === id));
+    if (unknown) throw new InvalidInputError(`There is no carrier "${unknown}"`);
+    const inactive = carriers.find(({ active }) => !active);
+    if (inactive) {
+      const message = `We do not ship with ${inactive.name} at the moment`;
+      throw new ConflictError(message, 'carrier_not_active', { carrierId: inactive.id });
+    }
   }
 
   /**

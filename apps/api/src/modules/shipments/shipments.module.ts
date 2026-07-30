@@ -3,6 +3,7 @@ import { PricingModule } from '../billing/pricing.module';
 import { CarriersModule } from '../carriers/carriers.module';
 import { CustomersModule } from '../customers/customers.module';
 import { LegDirectoryService } from './leg-directory.service';
+import { LegsService } from './legs.service';
 import { QuotesController } from './quotes.controller';
 import { QuotesService } from './quotes.service';
 import { ShipmentStatusService } from './shipment-status.service';
@@ -18,8 +19,9 @@ import { ShipmentsService } from './shipments.service';
     ShipmentsService,
     ShipmentStatusService,
     LegDirectoryService,
+    LegsService,
     ShipmentsConsumer,
   ],
-  exports: [ShipmentsService, ShipmentStatusService, LegDirectoryService],
+  exports: [ShipmentsService, ShipmentStatusService, LegDirectoryService, LegsService],
 })
 export class ShipmentsModule {}
