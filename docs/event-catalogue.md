@@ -74,7 +74,9 @@ every consumer has moved.
   cancelled shipment costs a fee when `cancelledBy` is `customer` and one of its legs
   has a tracking number.
 - **Stops.** `kind` is `pickup` or `delivery`. `route.started` lists the stops in driving
-  order. A route has goods of several customers, so its `customerId` is null.
+  order. A route has goods of several customers, so its `customerId` is null. When a
+  pickup fails, the driver cannot deliver those goods either. That is one problem, so
+  there is one `stop.failed`, for the pickup.
 - **No person.** Events do not say who was behind a change, because customers receive
   some of them. So the audit log is not a consumer. A service that makes a decision
   writes the audit row itself, in the same transaction.

@@ -45,6 +45,7 @@ flowchart TD
   Messages --> Webhooks
   Shipments -.events.-> Billing
   Shipments -.events.-> Notifications
+  Fleet -.events.-> Shipments
   Billing -.events.-> Notifications
 ```
 

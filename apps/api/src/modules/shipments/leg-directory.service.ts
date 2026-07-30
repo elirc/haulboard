@@ -18,6 +18,7 @@ export interface LegRef {
   origin: Address;
   destination: Address;
   shipment: { id: string; reference: string };
+  parcelCount: number;
   customer: CustomerRef;
 }
 
@@ -60,18 +61,20 @@ export class LegDirectoryService {
             id: true,
             reference: true,
             customer: { select: { id: true, code: true, name: true } },
+            _count: { select: { parcels: true } },
           },
         },
       },
     });
     return new Map(
-      legs.map(({ shipment: { customer, ...shipment }, ...leg }) => [
+      legs.map(({ shipment: { customer, _count, ...shipment }, ...leg }) => [
         leg.id,
         {
           ...leg,
           origin: addressOf(leg.origin),
           destination: addressOf(leg.destination),
           shipment,
+          parcelCount: _count.parcels,
           customer,
         },
       ]),

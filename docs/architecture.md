@@ -19,6 +19,7 @@ choices are in the [ADRs](adr/README.md).
 | Kestrel Courier | `apps/carriers/kestrel` | 4703 | Mock carrier: JSON-RPC with OAuth tokens |
 | PostgreSQL | Compose | 5470 | System of record |
 | Redis | Compose | 6470 | BullMQ queues and rate-limit counters |
+| Files | Compose volume | none | Photos and signatures of deliveries. Stands in for an object store |
 
 The API and the worker are the same image started with different commands. See
 [ADR 0001](adr/0001-modular-monolith.md).
@@ -32,6 +33,7 @@ flowchart LR
   Worker --> PG
   Worker --> Redis[(Redis)]
   API --> Redis
+  API --> Files[(Files)]
   API -->|rates| Carriers
   Worker -->|polling, labels| Carriers
   Worker -->|signed webhooks| Customer

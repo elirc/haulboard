@@ -65,3 +65,27 @@ export async function putAssignment(
     .expect(200);
   return body;
 }
+
+/** The first bytes decide what a file is. The rest of these pictures is empty. */
+export const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]);
+export const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.alloc(64),
+]);
+
+/** A route on the road, with the phone of its driver. */
+export async function startedRoute(
+  t: TestApp,
+  dispatcher: TestClient,
+  stops: { legId: string; kind: StopKind }[],
+): Promise<{ route: RouteDetail; driver: TestClient; stopIds: string[] }> {
+  const [driver, van] = [await createDriver(t), await createVehicle(t)];
+  const planned = await putStops(dispatcher, await createRoute(t, dispatcher), stops);
+  const { id, version } = await putAssignment(dispatcher, planned, {
+    driverId: driver.id,
+    vehicleId: van.id,
+  });
+  const { body } = await dispatcher.post(`/api/routes/${id}/start`, { version }).expect(200);
+  const route = body as RouteDetail;
+  return { route, driver: driver.client, stopIds: route.stops.map((stop) => stop.id) };
+}

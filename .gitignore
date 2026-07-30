@@ -10,7 +10,7 @@ coverage/
 packages/db/src/generated/
 playwright-report/
 test-results/
-storage/
+/storage/
 .DS_Store
 .idea/
 .vscode/*
