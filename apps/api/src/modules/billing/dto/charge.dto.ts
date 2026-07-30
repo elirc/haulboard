@@ -11,6 +11,7 @@ export class ChargeDto implements ChargeView {
   amountCents!: number;
   currency!: string;
   incurredAt!: string;
+  invoiceId!: string | null;
   createdAt!: string;
 
   static fromRow(row: Charge): ChargeDto {
@@ -23,6 +24,7 @@ export class ChargeDto implements ChargeView {
     dto.amountCents = row.amountCents;
     dto.currency = row.currency;
     dto.incurredAt = row.incurredAt.toISOString();
+    dto.invoiceId = row.invoiceId;
     dto.createdAt = row.createdAt.toISOString();
     return dto;
   }

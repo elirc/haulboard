@@ -13,7 +13,7 @@ export interface NewCharge {
   incurredAt: Date;
 }
 
-/** The only place that reads and writes `charges`. A charge is never updated. */
+/** What a charge says is never updated. `InvoicesRepository` gives it its invoice. */
 @Injectable()
 export class ChargesRepository {
   constructor(private readonly prisma: PrismaService) {}

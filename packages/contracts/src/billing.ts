@@ -178,5 +178,7 @@ export interface ChargeView {
   currency: string;
   /** When the service happened. It goes on the first invoice whose period ends after this. */
   incurredAt: string;
+  /** Null until it is on an invoice. */
+  invoiceId: string | null;
   createdAt: string;
 }
