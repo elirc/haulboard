@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
-const schema = z.object({
+const fields = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().default('postgresql://haulboard:haulboard@localhost:5470/haulboard'),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).default(20),
@@ -22,6 +22,11 @@ const schema = z.object({
   MESSAGE_FAILURES: z.enum(['none', 'flaky', 'down']).default('none'),
   /** How the mock payment provider fails. See MockPaymentProvider. */
   PAYMENT_FAILURES: z.enum(['none', 'flaky', 'down']).default('none'),
+  /**
+   * Where customer webhooks may go. "public": only https addresses on the internet. "any"
+   * is for a receiver on your own machine, and is refused in production.
+   */
+  WEBHOOK_TARGETS: z.enum(['public', 'any']).default('public'),
 
   PRONGHORN_URL: z.string().default('http://localhost:4701'),
   PRONGHORN_API_KEY: z.string().default('dev-pronghorn-key'),
@@ -34,6 +39,11 @@ const schema = z.object({
   KESTREL_CLIENT_SECRET: z.string().default('dev-kestrel-secret'),
   KESTREL_WEBHOOK_SECRET: z.string().default('dev-kestrel-webhook-secret'),
 });
+
+const schema = fields.refine(
+  ({ NODE_ENV, WEBHOOK_TARGETS }) => NODE_ENV !== 'production' || WEBHOOK_TARGETS === 'public',
+  { path: ['WEBHOOK_TARGETS'], message: 'Customers must not reach our network in production' },
+);
 
 export type AppConfig = z.infer<typeof schema>;
 
