@@ -97,6 +97,34 @@ The client cannot know what is safe to repeat, so every call has to say it in
 `canRepeat`. When an error has `mayHaveWorked`, the carrier may have done the work all
 the same: repeat the call with the same reference, and do not start over with a new one.
 
+## How webhooks come in
+
+Carriers send webhooks to `/webhooks/carriers/<carrier>`. The code is in
+`apps/api/src/modules/tracking/inbound`.
+
+1. The controller checks the signature over the bytes, before anything reads them. A
+   wrong one gets a `401` and leaves nothing behind but a line in the log.
+2. The request is stored in `inbound_webhook_receipts`, and the answer is `202`.
+3. A job in `inbound-webhooks` reads the body and calls `TrackingService.record()` for
+   each event. An event that we have already is a duplicate, and nothing more happens.
+4. `tracking.event_recorded` tells the shipments module, which decides whether the
+   status changes. See [the state machine](../shipment-state-machine.md).
+
+A webhook can be faster than the job that saves the tracking number. So an unknown
+number is tried again for about 20 minutes, and then the receipt is `failed`, with the
+reason in `error`. A body that we cannot read fails at once.
+
+To try receipts again, after a bug is fixed for example, set them back. Within five
+minutes a sweep gives them a new job. Events that did get through count once.
+
+```sql
+UPDATE inbound_webhook_receipts SET status = 'pending'
+WHERE status = 'failed' AND received_at > now() - interval '1 day';
+```
+
+The sweep takes receipts that are more than 30 minutes old. It also finds the ones whose
+job got lost, because we stopped at a bad moment or Redis lost its data.
+
 ## In tests
 
 Every carrier is also a package that starts the real mock inside the test process,

@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { IncomingMessage } from 'node:http';
 import { APP_CONFIG, type AppConfig } from './config/config';
 import { correlationMiddleware } from './platform/http/correlation';
 import { ErrorFilter } from './platform/http/error.filter';
@@ -15,6 +16,9 @@ export function configureHttp(app: INestApplication): void {
   // stands before the entries of our own proxies was written by the caller.
   express.set('trust proxy', config.TRUSTED_PROXY_COUNT);
   express.set('json replacer', bigintAsString);
+  // Webhooks stay bytes. The signature covers those, and nobody parses the body of a
+  // stranger before it is checked. It has to come first: one parser reads a body.
+  express.useBodyParser('raw', { type: isWebhook, limit: '1mb' });
   express.useBodyParser('json', { limit: '1mb' });
   app.use(correlationMiddleware);
   app.use(cookieParser());
@@ -22,3 +26,5 @@ export function configureHttp(app: INestApplication): void {
   app.enableCors({ origin: config.WEB_ORIGIN, credentials: true });
   app.enableShutdownHooks();
 }
+
+const isWebhook = (req: IncomingMessage): boolean => req.url?.startsWith('/webhooks/') ?? false;
