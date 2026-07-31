@@ -162,6 +162,25 @@ describe('orders', () => {
     expect(await t.prisma.pickTask.count({ where: { orderId: id } })).toBe(1);
   });
 
+  it('reserves nothing for an account that was suspended after it ordered', async () => {
+    const { id: customerId } = await t.createCustomer();
+    const { id: skuId } = await createSku(t, customerId);
+    const { id: binId } = await createBin(t, warehouseId);
+    await putInStock(t, { skuId, binId, quantity: 5 });
+    const body = { ...orderBody({ skuId, quantity: 5 }), customerId };
+    const { id } = (await staff.post('/api/orders', body).expect(201)).body;
+
+    const admin = await t.as('admin');
+    await admin.post(`/api/customers/${customerId}/suspend`, { reason: 'Unpaid' }).expect(200);
+    const refused = await allocate(id).expect(409);
+    expect(refused.body.error.code).toBe('customer_not_active');
+    expect(await reservedOf(skuId)).toBe(0);
+
+    await admin.post(`/api/customers/${customerId}/reactivate`).expect(200);
+    await allocate(id).expect(200);
+    expect(await reservedOf(skuId)).toBe(5);
+  });
+
   it('keeps the orders of two customers apart', async () => {
     const { skuId } = await stocked(5);
     const id = await place({ skuId, quantity: 1 });

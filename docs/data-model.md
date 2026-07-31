@@ -141,6 +141,7 @@ Rules for code that changes stock:
 An order starts as `new`. Allocating it reserves every unit and writes one `pick_tasks`
 row per item and bin, or changes nothing and names the items that are short.
 
+- An order of a suspended account is not allocated, because it could not get a shipment.
 - Bins are chosen under the lock: `StockService.lockAvailable`, then the choice in
   `pick-plan.ts`, then `reserve`. Choosing first and locking later would refuse an order
   because of one bin, although the next bin has the goods.
