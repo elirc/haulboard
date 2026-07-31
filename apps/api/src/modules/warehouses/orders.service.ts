@@ -124,6 +124,8 @@ export class OrdersService {
     await this.prisma.transaction(async (tx) => {
       const { status, warehouseId, customerId, lines } = await this.lock(tx, caller, id);
       if (status !== 'new') return;
+      // The account can be suspended by now. Then nothing we pick would get a shipment.
+      await this.customers.requireActive(customerId, tx);
 
       const skuIds = lines.map(({ skuId }) => skuId);
       const available = await this.stock.lockAvailable(tx, warehouseId, skuIds);

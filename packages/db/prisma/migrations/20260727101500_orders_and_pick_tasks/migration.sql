@@ -61,6 +61,9 @@ CREATE INDEX "orders_customer_id_created_at_idx" ON "orders"("customer_id", "cre
 CREATE INDEX "orders_warehouse_id_status_created_at_idx" ON "orders"("warehouse_id", "status", "created_at" DESC);
 
 -- CreateIndex
+CREATE INDEX "orders_created_at_id_idx" ON "orders"("created_at" DESC, "id" DESC);
+
+-- CreateIndex
 CREATE UNIQUE INDEX "orders_id_customer_id_key" ON "orders"("id", "customer_id");
 
 -- CreateIndex
