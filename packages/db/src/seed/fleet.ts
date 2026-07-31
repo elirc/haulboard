@@ -6,7 +6,8 @@ const VEHICLES = [
   { code: 'TRUCK-01', licensePlate: 'HB 2001' },
 ];
 
-const DRIVERS = [{ email: 'driver@haulboard.example', phone: '+1 312 555 0142' }];
+export const DEVON = 'driver@haulboard.example';
+const DRIVERS = [{ email: DEVON, phone: '+1 312 555 0142' }];
 
 /** Vehicles, and the driver behind the login with the role `driver`. */
 export async function seedFleet(prisma: PrismaClient): Promise<void> {
