@@ -146,7 +146,7 @@ name, time).
 | --- | --- |
 | `carriers` | Pronghorn, Tidewater, Kestrel and our own fleet |
 | `carrier_calls` | One row per outbound call: operation, duration, outcome |
-| `inbound_webhook_receipts` | Raw body, headers and processing state of each carrier webhook |
+| `inbound_webhook_receipts` | Raw body, signature and processing state of each carrier webhook, repeats included |
 | `webhook_subscriptions` | Customer URL, event types, signing secret, status |
 | `webhook_deliveries` | One per event and subscription, with attempts and next try |
 | `webhook_dead_letters` | Deliveries that used up their attempts |

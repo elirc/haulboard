@@ -9,6 +9,7 @@ import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OpsModule } from './modules/ops/ops.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
+import { TrackingModule } from './modules/tracking/tracking.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { PlatformModule } from './platform/platform.module';
 
@@ -26,6 +27,7 @@ import { PlatformModule } from './platform/platform.module';
     NotificationsModule,
     OpsModule,
     ShipmentsModule,
+    TrackingModule,
     WarehousesModule,
   ],
 })
