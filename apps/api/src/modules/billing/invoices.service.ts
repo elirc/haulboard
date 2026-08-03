@@ -12,6 +12,7 @@ import { DAY_MS, dayOf, formatDay } from './days';
 import { InvoiceDto, InvoiceLineDto } from './dto/invoice.dto';
 import type { ListInvoiceLinesDto } from './dto/list-invoice-lines.dto';
 import type { ListInvoicesDto } from './dto/list-invoices.dto';
+import { linesToCsv } from './invoice-csv';
 import { InvoicesRepository } from './invoices.repository';
 
 const BILLING = systemContext('billing');
@@ -55,6 +56,12 @@ export class InvoicesService {
     const invoice = await this.find(auth, id);
     const { rows, total } = await this.invoices.findLinePage(invoice.id, { page, pageSize });
     return { items: rows.map((row) => InvoiceLineDto.fromRow(row)), page, pageSize, total };
+  }
+
+  async csv(auth: AuthContext, id: string): Promise<{ fileName: string; text: string }> {
+    const invoice = await this.find(auth, id);
+    const lines = await this.invoices.findAllLines(invoice.id);
+    return { fileName: `${invoice.number}.csv`, text: linesToCsv(lines, invoice.currency) };
   }
 
   /** Everything up to now, for a customer who should not wait for the end of the month. */
