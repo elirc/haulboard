@@ -288,7 +288,9 @@ async function assertOnNoOtherRoute(
   legs: Map<string, LegRef>,
 ): Promise<void> {
   const taken = await tx.routeStop.findMany({
-    // A stop that is done or failed leaves the leg free for another try.
+    // Only open stops count, so a leg is free for another try after a failed one, and after
+    // somebody reopened its shipment. This does not keep a delivered leg off a route:
+    // `assertOnTheWay` does, as soon as the leg has heard of the delivery.
     where: { legId: { in: [...legs.keys()] }, routeId: { not: routeId }, finishedAt: null },
     distinct: ['legId'],
     select: { legId: true, route: { select: { id: true, name: true, day: true } } },
