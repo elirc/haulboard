@@ -77,7 +77,7 @@ describe('public API v1, shipments', () => {
       legs: [
         {
           carrier: { id: 'pronghorn', name: expect.any(String) },
-          service: null,
+          service: 'GROUND',
           trackingNumber: null,
           status: 'booked',
         },

@@ -23,6 +23,13 @@ export const shipmentBody = (
   ...overrides,
 });
 
+/** One service of each outside carrier. */
+const SERVICES: Record<string, string> = {
+  pronghorn: 'GROUND',
+  tidewater: 'LTL-STD',
+  kestrel: 'SAMEDAY',
+};
+
 /** A booked shipment with one leg per carrier, for tests that start after the booking. */
 export async function bookedShipment(
   t: TestApp,
@@ -41,6 +48,7 @@ export async function bookedShipment(
       legs: {
         create: carrierIds.map((carrierId, index) => ({
           carrierId,
+          carrierService: SERVICES[carrierId],
           sequence: index + 1,
           origin,
           destination,

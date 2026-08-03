@@ -3,6 +3,7 @@ import { ConfigModule } from './config/config.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { CarriersModule } from './modules/carriers/carriers.module';
+import { LabelsModule } from './modules/carriers/labels/labels.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { FleetModule } from './modules/fleet/fleet.module';
 import { IdentityModule } from './modules/identity/identity.module';
@@ -26,6 +27,7 @@ import { PlatformModule } from './platform/platform.module';
     CustomersModule,
     FleetModule,
     IdentityModule,
+    LabelsModule,
     MessagesModule,
     NotificationsModule,
     OpsModule,
