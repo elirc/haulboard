@@ -178,7 +178,7 @@ export class DriverRoutesService {
         'stop_failed',
       );
     }
-    const pickup = others.find(({ kind, legId }) => kind === 'pickup' && legId === stop.legId);
+    const pickup = pickupOf(current);
     if (pickup && pickup.status !== 'completed') {
       throw new ConflictError(
         `Pick up these goods first, at stop ${pickup.position}`,
@@ -295,15 +295,24 @@ const NO_FILES: StoredFiles = { photoKey: null, signatureKey: null };
 const ownedBy = (auth: AuthContext) =>
   ({ assignment: { driver: { userId: auth.actorId } } }) satisfies Prisma.RouteWhereInput;
 
+/** Where the goods of a delivery come from. Nothing when they were loaded at the warehouse. */
+const pickupOf = ({ stop, others }: CurrentStop): RouteStop | undefined =>
+  others.find(({ kind, legId }) => kind === 'pickup' && legId === stop.legId);
+
 /**
- * The time on the phone, but never before the previous step or after now. A phone with a
- * wrong clock must not stop the work.
+ * The time on the phone, but not after now, and never before the previous step. A phone with
+ * a wrong clock must not stop the work.
+ *
+ * For a delivery, the pickup of the same goods is a previous step too. The shipment ignores
+ * reports that are older than its status, so with an earlier time the delivery would be lost.
  */
-function timeOf({ occurredAt }: { occurredAt?: string }, { stop, startedAt }: CurrentStop): Date {
+function timeOf({ occurredAt }: { occurredAt?: string }, current: CurrentStop): Date {
+  const { stop, startedAt } = current;
   const now = Date.now();
-  const earliest = (stop.arrivedAt ?? startedAt).getTime();
   const reported = occurredAt ? new Date(occurredAt).getTime() : now;
-  return new Date(Math.min(now, Math.max(earliest, reported)));
+  const previous = [startedAt, stop.arrivedAt, pickupOf(current)?.finishedAt];
+  const earliest = Math.max(...previous.map((time) => time?.getTime() ?? 0));
+  return new Date(Math.max(earliest, Math.min(now, reported)));
 }
 
 function assertProof({ recipientName }: CompleteStopInput, uploads: ProofUploads): void {

@@ -255,6 +255,37 @@ describe('the work of a driver', () => {
     });
   });
 
+  it('never puts a delivery before the pickup of the same goods', async () => {
+    const [one, two] = [await ownFleetLeg(t, customer.id), await ownFleetLeg(t, customer.id)];
+    const { route, driver, stopIds } = await startedRoute(t, dispatcher, [
+      { legId: one.legId, kind: 'pickup' },
+      { legId: two.legId, kind: 'pickup' },
+      { legId: one.legId, kind: 'delivery' },
+      { legId: two.legId, kind: 'delivery' },
+    ]);
+    const startedAt = new Date(Date.now() - 60 * 60_000);
+    await t.prisma.route.update({ where: { id: route.id }, data: { startedAt } });
+    const [pickupOne, pickupTwo, deliveryOne, deliveryTwo] = stopIds as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    // The pickups get our time. After that, the phone is ten minutes slow.
+    await driver.post(url(pickupOne, 'complete')).expect(200);
+    await driver.post(url(pickupTwo, 'complete')).expect(200);
+    const occurredAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    await deliver(driver, deliveryOne).field('occurredAt', occurredAt).expect(200);
+    const { body } = await driver
+      .post(url(deliveryTwo, 'fail'), { reason, occurredAt })
+      .expect(200);
+
+    const times = (body as DriverRoute).stops.map(({ finishedAt }) => finishedAt);
+    expect(times.slice(2)).toEqual(times.slice(0, 2));
+    expect(await statusOf(one.shipmentId)).toBe('delivered');
+    expect(await statusOf(two.shipmentId)).toBe('exception');
+  });
+
   describe('when something goes wrong', () => {
     it('gives the reason to the shipment, and lets the leg go on another route', async () => {
       const { legId, shipmentId } = await ownFleetLeg(t, customer.id);
