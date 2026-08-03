@@ -83,6 +83,28 @@ describe('api', () => {
     expect(error.message).toContain('Check whether your change was saved');
   });
 
+  it('invites people to try again when that does no harm', async () => {
+    fakeApi({});
+    jest.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    const error = await failed(api.post('/api/things', {}, { repeatable: true }));
+    expect(error.message).toBe('The server took too long to answer. Try again.');
+  });
+
+  it('sends files as a form', async () => {
+    let seen: unknown;
+    fakeApi({
+      'POST /api/things': ({ body, headers }) => {
+        seen = [(body as FormData).get('name'), headers.get('Content-Type')];
+        return { status: 204 };
+      },
+    });
+    const form = new FormData();
+    form.set('name', 'Pallet');
+    await api.post('/api/things', form);
+    // No type here: only the browser knows the boundary between the parts.
+    expect(seen).toEqual(['Pallet', null]);
+  });
+
   it('does not call it a failure when the caller gave up', async () => {
     fakeApi({});
     const reason = new Error('left the page');

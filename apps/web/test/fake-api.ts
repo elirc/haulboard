@@ -7,6 +7,7 @@ interface FakeAnswer {
 }
 interface FakeRequest {
   query: URLSearchParams;
+  /** What was sent as JSON, or the FormData itself. */
   body: unknown;
   headers: Headers;
 }
@@ -30,7 +31,7 @@ export function fakeApi(routes: FakeRoutes): string[] {
 
     const answer = await routes[key]?.({
       query: url.searchParams,
-      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
       headers: new Headers(init?.headers),
     });
     init?.signal?.throwIfAborted();

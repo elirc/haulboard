@@ -11,7 +11,10 @@ export function renderApp({ path = '/', sections = [] as Section[] } = {}) {
   const queryClient = createQueryClient();
   const defaults = queryClient.getDefaultOptions();
   // Tests that expect an error should not wait for the retries.
-  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
+  queryClient.setDefaultOptions({
+    queries: { ...defaults.queries, retry: false },
+    mutations: { ...defaults.mutations, retryDelay: 1 },
+  });
 
   const router = createMemoryRouter(createRoutes(sections), { initialEntries: [path] });
   render(<App router={router} queryClient={queryClient} />);

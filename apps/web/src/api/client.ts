@@ -29,9 +29,16 @@ export interface RequestOptions {
   /** Pass the signal from TanStack Query, so that a page you left stops loading. */
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Doing it again does no harm, so after a timeout people may simply try again. */
+  repeatable?: boolean;
+  /** For uploads, which can take longer. */
+  timeoutMs?: number;
 }
 
-/** The result type is up to the caller. Take it from `@haulboard/contracts`. */
+/**
+ * The result type is up to the caller. Take it from `@haulboard/contracts`. A body is sent
+ * as JSON, or as a form with files when it is a `FormData`.
+ */
 export const api = {
   get<T>(path: string, options?: RequestOptions) {
     return request<T>('GET', path, undefined, options);
@@ -54,15 +61,18 @@ async function request<T>(
   method: string,
   path: string,
   body: unknown,
-  { query, signal, headers }: RequestOptions = {},
+  options: RequestOptions = {},
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const { query, signal, headers, timeoutMs = TIMEOUT_MS } = options;
+  const timeout = AbortSignal.timeout(timeoutMs);
   const init: RequestInit = {
     method,
     headers: { Accept: 'application/json', ...headers },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    init.body = body; // The browser adds the content type itself.
+  } else if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
     init.body = JSON.stringify(body);
   }
@@ -74,7 +84,7 @@ async function request<T>(
     text = await response.text();
   } catch (error) {
     if (signal?.aborted) throw error; // The caller gave up. That is not a failure.
-    throw noAnswer(method, timeout.aborted);
+    throw noAnswer(timeout.aborted, options.repeatable ?? method === 'GET');
   }
 
   const answer = parse(text);
@@ -144,13 +154,14 @@ function isApiError(answer: unknown): answer is ApiError {
   );
 }
 
-function noAnswer(method: string, timedOut: boolean): RequestError {
+function noAnswer(timedOut: boolean, repeatable: boolean): RequestError {
   if (!timedOut) {
     const message = 'Could not reach the server. Check your connection and try again.';
     return new RequestError(message, null, 'network');
   }
   // The server may still finish the work, so do not invite people to repeat a write.
-  const next =
-    method === 'GET' ? 'Try again.' : 'Check whether your change was saved before you try again.';
+  const next = repeatable
+    ? 'Try again.'
+    : 'Check whether your change was saved before you try again.';
   return new RequestError(`The server took too long to answer. ${next}`, null, 'timeout');
 }
