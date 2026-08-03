@@ -73,6 +73,7 @@ model Bin {
   stockLevels StockLevel[]
   movements   StockMovement[]
   receipts    InboundReceipt[]
+  packedPicks PickTask[]
 
   @@unique([warehouseId, code])
   @@map("bins")
@@ -207,6 +208,7 @@ model Order {
   shipTo       Json         @map("ship_to")
   serviceLevel ServiceLevel @default(standard) @map("service_level")
   allocatedAt  DateTime?    @map("allocated_at") @db.Timestamptz(3)
+  pickedAt     DateTime?    @map("picked_at") @db.Timestamptz(3)
   createdById  String?      @map("created_by_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -241,17 +243,26 @@ model OrderLine {
 
 /// So many units of one order line from one bin. They are reserved until they are shipped.
 model PickTask {
-  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId    String     @map("order_id") @db.Uuid
-  skuId      String     @map("sku_id") @db.Uuid
-  binId      String     @map("bin_id") @db.Uuid
-  customerId String     @map("customer_id") @db.Uuid
-  quantity   Int
-  status     PickStatus @default(open)
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String     @map("order_id") @db.Uuid
+  skuId          String     @map("sku_id") @db.Uuid
+  binId          String     @map("bin_id") @db.Uuid
+  customerId     String     @map("customer_id") @db.Uuid
+  quantity       Int
+  status         PickStatus @default(open)
+  /// Whoever has it now, or had it when it was done.
+  pickerId       String?    @map("picker_id") @db.Uuid
+  claimedAt      DateTime?  @map("claimed_at") @db.Timestamptz(3)
+  doneAt         DateTime?  @map("done_at") @db.Timestamptz(3)
+  /// Less than `quantity` after a short pick.
+  pickedQuantity Int?       @map("picked_quantity")
+  /// Where the reserved units are, once they are picked.
+  packingBinId   String?    @map("packing_bin_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  line  OrderLine  @relation(fields: [orderId, skuId, customerId], references: [orderId, skuId, customerId])
-  level StockLevel @relation(fields: [skuId, binId], references: [skuId, binId])
+  line       OrderLine  @relation(fields: [orderId, skuId, customerId], references: [orderId, skuId, customerId])
+  level      StockLevel @relation(fields: [skuId, binId], references: [skuId, binId])
+  packingBin Bin?       @relation(fields: [packingBinId], references: [id], onDelete: Restrict)
 
   @@unique([orderId, skuId, binId])
   @@index([status, binId])

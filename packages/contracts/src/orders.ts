@@ -56,12 +56,15 @@ export interface OrderSummary {
   serviceLevel: ServiceLevel;
   shipTo: Address;
   allocatedAt: string | null;
+  pickedAt: string | null;
   createdAt: string;
 }
 
 export interface OrderLine {
   sku: SkuRef;
   quantity: number;
+  /** So far. Less than `quantity` in a picked order when some could not be found. */
+  pickedQuantity: number;
 }
 
 /** So many units of one item from one bin. A line has several when no bin has enough. */
@@ -71,6 +74,8 @@ export interface OrderPick {
   bin: BinRef;
   quantity: number;
   status: PickStatus;
+  /** Null until the task is done. */
+  pickedQuantity: number | null;
 }
 
 /** `GET /api/orders/:id`, and the answer to create and allocate. */
