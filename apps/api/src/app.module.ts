@@ -13,6 +13,7 @@ import { PublicApiModule } from './modules/public-api/public-api.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { TrackingModule } from './modules/tracking/tracking.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { PlatformModule } from './platform/platform.module';
 
 /** Loaded by both processes. The worker starts the processors, the API does not. */
@@ -33,6 +34,7 @@ import { PlatformModule } from './platform/platform.module';
     ShipmentsModule,
     TrackingModule,
     WarehousesModule,
+    WebhooksModule,
   ],
 })
 export class AppModule {}
