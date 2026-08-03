@@ -30,7 +30,10 @@ export interface InvoiceView {
   dueDate: string;
 }
 
-/** One row of `GET /api/invoices/:id/lines`, oldest first. */
+/**
+ * One row of `GET /api/invoices/:id/lines`, oldest first. `/lines.csv` has all of them in
+ * one file.
+ */
 export interface InvoiceLineView {
   chargeId: string;
   type: ChargeType;

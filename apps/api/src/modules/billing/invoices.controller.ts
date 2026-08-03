@@ -1,5 +1,5 @@
 import type { OffsetPage } from '@haulboard/contracts';
-import { Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import type { AuthContext } from '../../platform/auth/auth-context';
 import { Auth, Roles } from '../../platform/auth/decorators';
 import { IdPipe } from '../../platform/http/id.pipe';
@@ -33,6 +33,18 @@ export class InvoicesController {
     @Query() query: unknown,
   ): Promise<OffsetPage<InvoiceLineDto>> {
     return this.invoices.lines(auth, id, ListInvoiceLinesDto.fromQuery(query));
+  }
+
+  @Get('invoices/:id/lines.csv')
+  async csv(
+    @Auth() auth: AuthContext,
+    @Param('id', invoiceParam) id: string,
+  ): Promise<StreamableFile> {
+    const { fileName, text } = await this.invoices.csv(auth, id);
+    return new StreamableFile(Buffer.from(text), {
+      type: 'text/csv; charset=utf-8',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 
   /** Does not wait for the monthly run. */

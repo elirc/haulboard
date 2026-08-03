@@ -237,7 +237,7 @@ describe('invoices', () => {
       const { body } = await customer.get(`/api/invoices${query}`).expect(200);
       expect(body.items.map((invoice: InvoiceView) => invoice.id)).toEqual([id]);
     }
-    for (const path of ['', '/lines']) {
+    for (const path of ['', '/lines', '/lines.csv']) {
       await customer.get(`/api/invoices/${id}${path}`).expect(200);
       await customer.get(`/api/invoices/${foreign}${path}`).expect(404);
     }
@@ -249,7 +249,7 @@ describe('invoices', () => {
     await expect(t.prisma.charge.update(move)).rejects.toThrow();
   });
 
-  it('list their lines by shipment', async () => {
+  it('list their lines by shipment, as pages and as one CSV file', async () => {
     const { id: customerId } = await t.createCustomer();
     const { id: shipmentId, reference } = await bookedShipment(t, customerId);
     await t.prisma.shipment.update({ where: { id: shipmentId }, data: { customerRef: 'PO-7' } });
@@ -257,7 +257,7 @@ describe('invoices', () => {
     await charge(customerId, -250, '2020-01-25T09:00:00Z', { description: 'Late, sorry' });
     await charge(customerId, 125, delivered, { type: 'fuel', shipmentId, description: 'Fuel' });
     await charge(customerId, 1000, delivered, { type: 'base', shipmentId, description: 'Road' });
-    const { id }: InvoiceView = (await issueNow(customerId).expect(201)).body;
+    const { id, number }: InvoiceView = (await issueNow(customerId).expect(201)).body;
 
     const lines = async (query: string): Promise<{ items: InvoiceLineView[]; total: number }> =>
       (await billing.get(`/api/invoices/${id}/lines?pageSize=2&${query}`).expect(200)).body;
@@ -268,5 +268,16 @@ describe('invoices', () => {
       { type: 'fuel', amountCents: 125 },
     ]);
     expect(second.items).toMatchObject([{ type: 'adjustment', shipment: null }]);
+
+    const csv = await billing.get(`/api/invoices/${id}/lines.csv`).expect(200);
+    expect(csv.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(csv.headers['content-disposition']).toBe(`attachment; filename="${number}.csv"`);
+    expect(csv.text.split('\r\n')).toEqual([
+      'Shipment,Customer reference,Date,Type,Description,Amount,Currency',
+      `${reference},PO-7,2020-01-20,base,Road,10.00,USD`,
+      `${reference},PO-7,2020-01-20,fuel,Fuel,1.25,USD`,
+      ',,2020-01-25,adjustment,"Late, sorry",-2.50,USD',
+      '',
+    ]);
   });
 });

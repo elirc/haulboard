@@ -68,6 +68,11 @@ export class InvoicesRepository {
     return { rows, total };
   }
 
+  findAllLines(invoiceId: string): Promise<InvoiceLine[]> {
+    const where = { invoiceId };
+    return this.prisma.client.charge.findMany({ where, select: lineFields, orderBy: lineOrder });
+  }
+
   /** Customers with an old charge that is not invoiced, and no invoice for the period yet. */
   async findCustomersToInvoice(periodEnd: Date): Promise<string[]> {
     const rows = await this.prisma.client.charge.groupBy({
