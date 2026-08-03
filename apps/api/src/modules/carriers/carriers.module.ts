@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import type { CarrierAdapter } from './carrier-adapter';
 import { CarrierCallLog } from './carrier-call-log';
+import { CarrierCleanup } from './carrier-cleanup';
 import { CARRIER_ADAPTERS, CarriersService } from './carriers.service';
 import { KestrelAdapter } from './kestrel/kestrel.adapter';
 import { PronghornAdapter } from './pronghorn/pronghorn.adapter';
@@ -10,6 +11,7 @@ import { TidewaterAdapter } from './tidewater/tidewater.adapter';
 @Module({
   providers: [
     CarrierCallLog,
+    CarrierCleanup,
     {
       provide: CARRIER_ADAPTERS,
       inject: [APP_CONFIG, CarrierCallLog],
