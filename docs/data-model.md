@@ -210,7 +210,7 @@ signature, recipient name, time.
 | `carrier_calls` | One row per outbound call: operation, duration, outcome |
 | `inbound_webhook_receipts` | Raw body, signature and processing state of each carrier webhook, repeats included |
 | `webhook_subscriptions` | Customer URL, event types, signing secret, status, and since when it fails |
-| `webhook_deliveries` | One per event and subscription, with attempts, next try and the last answer. Also the queue for them. Deleted after 30 days |
+| `webhook_deliveries` | One per event and subscription, with attempts, next try and the last answer. Also the queue for them |
 | `webhook_dead_letters` | Deliveries that used up their attempts |
 | `outbox_events` | Domain events, waiting for the relay or relayed in the last 7 days |
 | `processed_events` | Consumer and event id, for idempotent consumers |
@@ -297,6 +297,7 @@ The `housekeeping` job runs once a day and deletes in batches:
 | `sessions`, `password_tokens` | when they have expired | They no longer work |
 | `carrier_calls` | after 30 days | Long enough to compare a bad week with the one before it |
 | `inbound_webhook_receipts` | after 30 days when processed, after 90 when failed, never while pending | The events live on in `tracking_events`. A failed receipt is the only copy of its events |
+| `webhook_deliveries` | after 30 days | Long enough to look into a problem. The last try comes within three days, so what is still queued then belongs to a webhook that is off |
 
 A module registers its own tables with `Housekeeping`. If a run fails, the next one
 continues with what is left.
