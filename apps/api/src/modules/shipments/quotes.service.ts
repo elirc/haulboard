@@ -124,6 +124,9 @@ export class QuotesService {
         ]);
       }
 
+      // A quote is good for a week, and we can stop working with a carrier in that time.
+      await this.carriers.requireActive([option.carrierId], tx);
+
       const origin = addressOf(quote.origin);
       const destination = addressOf(quote.destination);
       // Refuses a customer who was suspended after the quote.
