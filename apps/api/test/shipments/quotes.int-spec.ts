@@ -273,6 +273,21 @@ describe('quotes', () => {
       expect(await shipmentsOf(mine.id)).toBe(0);
     });
 
+    it('refuses a carrier that was switched off after the quote', async () => {
+      const result = await quote();
+      const optionId = optionOf(result, 'GROUND').id;
+      const setActive = (active: boolean) =>
+        t.prisma.carrier.update({ where: { id: 'pronghorn' }, data: { active } });
+      await setActive(false);
+      try {
+        const res = await customer.post(`/api/quotes/${result.id}/book`, { optionId }).expect(409);
+        expect(res.body.error.code).toBe('carrier_not_active');
+        expect(await shipmentsOf(result.id)).toBe(0);
+      } finally {
+        await setActive(true);
+      }
+    });
+
     it('refuses a customer who was suspended after the quote', async () => {
       const { id: customerId } = await customerWithPrices();
       const client = await t.as('customer', customerId);
