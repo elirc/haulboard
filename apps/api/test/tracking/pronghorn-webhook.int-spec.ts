@@ -15,7 +15,7 @@ describe('Pronghorn webhooks', () => {
   let mock: Awaited<ReturnType<typeof startPronghorn>>;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ consumers: ['shipments'] });
     // The mock sends real requests, so the application needs a port.
     await t.app.listen(0, '127.0.0.1');
     ({ id: customerId } = await t.createCustomer());
