@@ -125,16 +125,46 @@ Customer webhooks expose part of the list under stable public names:
 
 The public body is not the internal envelope. It carries `id`, `type`,
 `createdAt` and `data`. The `id` is a UUID that belongs to the event, not our
-internal outbox number, and is the same for every subscription. Each try is signed
-again with a new time, because retries run for hours:
+internal outbox number, and is the same for every subscription. `createdAt` is when it
+happened. Webhooks can arrive twice and in any order, so receivers should remember the
+`id` and compare times.
+
+| `type` | `data` |
+| --- | --- |
+| `shipment.booked` | shipmentId, reference, serviceLevel |
+| `shipment.status_changed` | shipmentId, reference, from, to, occurredAt |
+| `shipment.delivered` | shipmentId, reference, deliveredAt, promisedDate |
+| `shipment.exception` | shipmentId, reference, reason |
+| `shipment.cancelled` | shipmentId, reference, reason, cancelledBy |
+| `order.dispatched` | orderId, shipmentIds |
+| `invoice.issued` | invoiceId, number, totalCents, dueDate |
+| `webhook.test` | message. Sent by the test button only |
+
+`webhook-body.ts` copies these fields one by one, so a new field in our own event stays
+with us until we add it there and here.
+
+Each try is signed again with a new time, because retries run for hours:
 
 ```
 X-Haulboard-Signature: t=1784021467,v1=<hex hmac-sha256 of "t.body">
 X-Haulboard-Delivery: <delivery id, the same on every retry>
 ```
 
-Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
-12 hours, with jitter. After that the delivery moves to `webhook_dead_letters`.
+The key is the whole secret, `hbws_` included. Receivers should refuse a `t` that is
+more than five minutes old. After a change of the secret we sign with the old one as well
+for 24 hours, so there are two `v1` and one that fits is enough. For a secret that
+leaked, `dropOld` ends that at once.
+
+Any 2xx within 5 seconds counts as delivered. Everything else is a failed try, redirects
+included. Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours
+and 12 hours, with jitter. `Retry-After` can make a wait longer, up to 12 hours. After
+that the delivery is marked as `failed`. Moving it to `webhook_dead_letters` comes later.
+
+- **Paused or disabled.** What is waiting stays, and continues when the webhook is on
+  again. Events from the time in between are not sent later.
+- **Disabled by us.** That happens after 20 failed tries in a row over at least three
+  days. The users of the account get an email.
+- **Test.** Goes out once, also while the webhook is off, and does not count as a failure.
 
 ## Queues
 
@@ -145,7 +175,7 @@ Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
 | `carrier-labels` | events | Buys and voids labels |
 | `carrier-polling` | repeatable job | Polls carriers that have no webhooks |
 | `inbound-webhooks` | API | Processes stored carrier webhook receipts |
-| `webhook-delivery` | events | Sends customer webhooks |
+| `webhook-delivery` | repeatable job | Sends the customer webhooks that are due |
 | `messages` | repeatable job | Sends the emails and texts that are due |
 | `invoices` | repeatable job | Issues the monthly invoices and marks the overdue ones |
 | `payments` | repeatable job | Sends payments to the provider until it answers |

@@ -100,6 +100,11 @@ checklist for reviews.
 
 - Webhook URLs must be public `https` addresses in production. We refuse private and
   local addresses, check again when we connect, and do not follow redirects.
+- The check is part of the connection: `WebhookTargets` looks up the name and hands over
+  only the addresses that it checked. Do not check first and call later, because the name
+  can lead somewhere else the second time.
+- On your own machine `WEBHOOK_TARGETS=any` lets a webhook reach a local receiver.
+  Production refuses to start with it.
 
 ## Tenancy
 

@@ -12,7 +12,7 @@ for its tables.
 | Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments, warehouses, identity |
 | Carriers | `carriers` | carrier accounts, labels, call log | none |
 | Tracking | `tracking` | tracking events, webhook receipts, public tracking links | shipments, carriers |
-| Customer webhooks | `webhooks` | subscriptions, deliveries, dead letters | customers |
+| Customer webhooks | `webhooks` | subscriptions, deliveries, dead letters | customers, identity, messages |
 | Billing | `billing` | rate cards, charges, invoices, payments | customers, shipments |
 | Notifications | `notifications` | notifications, preferences, phone numbers for texts | identity, messages |
 | Messages | `messages` | outbound messages (email and SMS) | none |
@@ -38,6 +38,9 @@ flowchart TD
   Shipments --> Tracking
   Carriers --> Tracking
   Shipments -.events.-> Webhooks[Customer webhooks]
+  Customers --> Webhooks
+  Identity --> Webhooks
+  Messages --> Webhooks
   Shipments -.events.-> Billing
   Shipments -.events.-> Notifications
   Billing -.events.-> Notifications
