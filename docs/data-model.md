@@ -151,6 +151,19 @@ row per item and bin, or changes nothing and names the items that are short.
   units. When none has enough, we start with the fullest.
 - A task remembers the bin of a reservation. Whoever moves reserved goods has to update it.
 
+### Picking
+
+A picker asks for the next task, in the order of the bin codes, walks to the bin, and
+confirms how many units went into which packing bin. The order is `picking` from its first
+task and `picked` after its last one.
+
+- The picked units stay reserved and move to the packing bin. The task keeps that bin in
+  `packing_bin_id`, because that is where packing finds them.
+- **A short pick** releases the units that were not there, and the order goes on without
+  them. The stock still counts them, so the shelf has to be counted and adjusted. That
+  works now, because nothing holds them any more.
+- A picker has one task at a time and can put it back.
+
 ## Fleet tables
 
 `drivers`, `vehicles`, `driver_assignments` (driver, vehicle, day), `routes`
