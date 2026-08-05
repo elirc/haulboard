@@ -52,7 +52,12 @@ describe('charges', () => {
     {
       trackingNumber,
       ...data
-    }: { priceCents?: number | null; currency?: string; trackingNumber?: string } = {},
+    }: {
+      priceCents?: number | null;
+      fuelCents?: number;
+      currency?: string;
+      trackingNumber?: string;
+    } = {},
   ): Promise<{ id: string; legId: string }> => {
     const { id, legIds } = await bookedShipment(t, customerId);
     const legId = legIds[0]!;
@@ -111,14 +116,17 @@ describe('charges', () => {
       });
     });
 
-    it('add up to the price that was agreed, whatever the rate card says now', async () => {
-      const { id, legId } = await booked(await customerWithCard(), { priceCents: 9999 });
+    it('are the two parts of the price that was agreed, whatever the rate card says now', async () => {
+      const { id, legId } = await booked(await customerWithCard(), {
+        priceCents: 9999,
+        fuelCents: 999,
+      });
       await deliver(legId);
       await t.settle();
-      expect(await charged(id)).toEqual(['base 8888', 'fuel 1111']);
+      expect(await charged(id)).toEqual(['base 9000', 'fuel 999']);
     });
 
-    it('are the agreed price as a whole when there is no rate card for it', async () => {
+    it('are one charge when the agreed price has no fuel part', async () => {
       const { id, legId } = await booked((await t.createCustomer()).id, {
         priceCents: 2500,
         currency: NO_CURRENCY,
@@ -146,7 +154,10 @@ describe('charges', () => {
     });
 
     it('are made once for a shipment that is reopened and delivered again', async () => {
-      const { id, legId } = await booked(await customerWithCard(), { priceCents: 1125 });
+      const { id, legId } = await booked(await customerWithCard(), {
+        priceCents: 1125,
+        fuelCents: 125,
+      });
       await deliver(legId);
       await t.settle();
 
@@ -179,7 +190,10 @@ describe('charges', () => {
     });
 
     it('wait for the next delivery when the shipment was reopened first', async () => {
-      const { id, legId } = await booked(await customerWithCard(), { priceCents: 1125 });
+      const { id, legId } = await booked(await customerWithCard(), {
+        priceCents: 1125,
+        fuelCents: 125,
+      });
       await deliver(legId);
       await reopen(id);
       await t.settle();
@@ -214,6 +228,7 @@ describe('charges', () => {
     it('do not come on top of the price of a delivery', async () => {
       const { id, legId } = await booked(await customerWithCard(), {
         priceCents: 1125,
+        fuelCents: 125,
         trackingNumber: randomUUID(),
       });
       await deliver(legId);
