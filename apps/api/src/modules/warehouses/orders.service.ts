@@ -111,7 +111,11 @@ export class OrdersService {
     const customers = await this.customers.refs([row.customerId]);
     return {
       ...toSummary(row, customers.get(row.customerId)!),
-      lines: row.lines.map(({ sku, quantity }) => ({ sku, quantity })),
+      lines: row.lines.map(({ sku, quantity, picks }) => ({
+        sku,
+        quantity,
+        pickedQuantity: picks.reduce((sum, pick) => sum + (pick.pickedQuantity ?? 0), 0),
+      })),
       picks: seesAllAccounts(caller) ? toPicks(row) : undefined,
     };
   }
@@ -168,6 +172,7 @@ function toSummary(row: SummaryRow, customer: CustomerRef): OrderSummary {
     // Checked with `addressSchema` when it was written.
     shipTo: row.shipTo as unknown as Address,
     allocatedAt: row.allocatedAt?.toISOString() ?? null,
+    pickedAt: row.pickedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -175,12 +180,13 @@ function toSummary(row: SummaryRow, customer: CustomerRef): OrderSummary {
 function toPicks({ lines }: DetailRow): OrderPick[] {
   return lines
     .flatMap(({ sku, picks }) =>
-      picks.map(({ id, quantity, status, level }) => ({
+      picks.map(({ id, quantity, status, pickedQuantity, level }) => ({
         id,
         sku,
         bin: level.bin,
         quantity,
         status,
+        pickedQuantity,
       })),
     )
     .sort((a, b) => a.bin.code.localeCompare(b.bin.code));
