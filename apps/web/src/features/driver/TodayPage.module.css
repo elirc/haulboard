@@ -1,0 +1,49 @@
+.about {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.stops {
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: 0;
+  list-style: none;
+}
+
+/* The whole row is the link, so that a thumb cannot miss it. */
+.stop {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.stop:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.next {
+  border-left-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.position {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.what {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.soft {
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}

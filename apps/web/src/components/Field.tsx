@@ -16,7 +16,10 @@ interface ControlProps {
   'aria-invalid': true | undefined;
 }
 
-/** Label, hint and error around one control. TextField and SelectField are built on it. */
+/**
+ * Label, hint and error around one control. TextField and SelectField are built on it. Use it
+ * yourself for a control that has no component, such as a file.
+ */
 export function Field({
   label,
   hint,

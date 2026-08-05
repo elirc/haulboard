@@ -1,14 +1,23 @@
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { navigationFor } from '../../app/navigation';
 import type { Section } from '../../app/section';
 import { Card, EmptyState, PageHeader } from '../../components';
 import { useCurrentUser } from '../../session/session';
 import styles from './HomePage.module.css';
 
-/** Where everybody lands. Drivers have no side navigation, so this is also their menu. */
+/**
+ * Where everybody lands. Drivers have no side navigation, so this is also their menu once
+ * they have more than one page.
+ */
 export function HomePage({ sections }: { sections: readonly Section[] }) {
   const user = useCurrentUser();
   const groups = navigationFor(user.role, sections);
+
+  // With one page to go to, a driver should not need a tap to get there.
+  const [only, ...others] = groups.flatMap((group) => group.sections);
+  if (user.role === 'driver' && only && others.length === 0) {
+    return <Navigate to={`/${only.path}`} replace />;
+  }
 
   return (
     <>
