@@ -8,10 +8,8 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../platform/audit/audit.service';
 import { systemContext, type AuthContext } from '../../platform/auth/auth-context';
 import { scopeToTenant } from '../../platform/auth/tenant';
-import { DomainError } from '../../platform/http/errors';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { ShipmentsService } from '../shipments/shipments.service';
-import { splitAgreedPrice } from './agreed-price';
 import { ChargesRepository, type NewCharge } from './charges.repository';
 import type { AddChargeDto } from './dto/add-charge.dto';
 import { ChargeDto } from './dto/charge.dto';
@@ -141,28 +139,24 @@ export class ChargesService {
     }
   }
 
-  /** An agreed price stays as it is. The rate card then only says how much of it is fuel. */
+  /** The price of the booking, however long ago that was. Only without one we ask the rate card. */
   private async deliveryPrice(
     shipment: ShipmentDetail,
   ): Promise<{ baseCents: number; fuelCents: number }> {
-    const { priceCents: agreedCents, currency, serviceLevel, origin, destination } = shipment;
-    try {
-      const price = await this.pricing.price({
-        customerId: shipment.customer.id,
-        currency,
-        serviceLevel,
-        origin,
-        destination,
-        parcels: shipment.parcels,
-        // The card of the booking, so that a price change on the way does not matter.
-        shipDate: new Date(shipment.bookedAt ?? shipment.createdAt),
-      });
-      return agreedCents === null ? price : splitAgreedPrice(agreedCents, price);
-    } catch (error) {
-      // Without any price, the event has to fail and be seen. With an agreed one, a
-      // missing rate card must not stop us from charging it.
-      if (agreedCents === null || !(error instanceof DomainError)) throw error;
-      return { baseCents: agreedCents, fuelCents: 0 };
+    const { priceCents, currency, serviceLevel, origin, destination, parcels } = shipment;
+    if (priceCents !== null) {
+      const fuelCents = shipment.fuelCents ?? 0;
+      return { baseCents: priceCents - fuelCents, fuelCents };
     }
+    return this.pricing.price({
+      customerId: shipment.customer.id,
+      currency,
+      serviceLevel,
+      origin,
+      destination,
+      parcels,
+      // The card of the booking, so that a price change on the way does not matter.
+      shipDate: new Date(shipment.bookedAt ?? shipment.createdAt),
+    });
   }
 }
