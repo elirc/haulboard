@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { CarrierEvent } from '../../carriers/carrier-adapter';
 import { pronghornEventSchema, toCarrierEvent } from '../../carriers/pronghorn/pronghorn.events';
+import type { WebhookContent } from './webhook-content';
 
 /** From the contract. It counts for both directions, because clocks differ. */
 const MAX_AGE_MS = 5 * 60 * 1000;
@@ -29,6 +29,7 @@ export function pronghornSignatureProblem(
 }
 
 /** One event in each request. Throws when it is not one. */
-export function readPronghornWebhook(body: string): CarrierEvent[] {
-  return [toCarrierEvent(pronghornEventSchema.parse(JSON.parse(body)))];
+export function readPronghornWebhook(body: string): WebhookContent {
+  const event = pronghornEventSchema.parse(JSON.parse(body));
+  return { events: [toCarrierEvent(event)], unreadable: [] };
 }

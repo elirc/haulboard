@@ -10,12 +10,12 @@ import {
 } from '../../../platform/jobs/job-queue';
 import { ProcessorRegistry } from '../../../platform/jobs/processor-registry';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
-import type { CarrierEvent } from '../../carriers/carrier-adapter';
 import { TrackingService } from '../tracking.service';
 import { readPronghornWebhook } from './pronghorn.webhook';
+import type { WebhookContent } from './webhook-content';
 
 /** One for each carrier that sends webhooks. Throws when it cannot read the body. */
-const READERS: Record<string, (body: string) => CarrierEvent[]> = {
+const READERS: Record<string, (body: string) => WebhookContent> = {
   pronghorn: readPronghornWebhook,
 };
 
@@ -94,13 +94,28 @@ export class InboundWebhooksService implements JobProcessor, OnModuleInit {
     });
   }
 
+  /**
+   * An event that fails does not hold up the others. When there was one, the job tries the
+   * whole receipt again, and the events that are stored already count once. What we cannot
+   * read today, we cannot read in a minute either, so that alone is not worth another try.
+   */
   private async process({ carrierId, body, receivedAt }: InboundWebhookReceipt): Promise<void> {
-    for (const event of this.read(carrierId, body)) {
-      await this.tracking.record(carrierId, event, receivedAt);
+    const { events, unreadable } = this.read(carrierId, body);
+    const failed: string[] = [];
+    for (const event of events) {
+      try {
+        await this.tracking.record(carrierId, event, receivedAt);
+      } catch (error) {
+        failed.push(messageOf(error));
+      }
     }
+
+    const summary = summarize([...failed, ...unreadable], events.length + unreadable.length);
+    if (failed.length > 0) throw new Error(summary);
+    if (unreadable.length > 0) throw new UnrecoverableJobError(summary);
   }
 
-  private read(carrierId: string, body: string): CarrierEvent[] {
+  private read(carrierId: string, body: string): WebhookContent {
     const reader = READERS[carrierId];
     if (!reader) throw new UnrecoverableJobError(`Nobody reads webhooks of ${carrierId}`);
     try {
@@ -133,6 +148,12 @@ export class InboundWebhooksService implements JobProcessor, OnModuleInit {
     const options = { jobId, attempts: ATTEMPTS, backoffMs: BACKOFF_MS };
     return this.jobs.add(this.queue, carrierId, { receiptId: id.toString() }, options);
   }
+}
+
+function summarize(problems: string[], total: number): string {
+  // Several events of one parcel often fail for the same reason.
+  const reasons = [...new Set(problems)].join('; ');
+  return total === 1 ? reasons : `${problems.length} of ${total} events failed: ${reasons}`;
 }
 
 function messageOf(error: unknown): string {
