@@ -97,6 +97,34 @@ The client cannot know what is safe to repeat, so every call has to say it in
 `canRepeat`. When an error has `mayHaveWorked`, the carrier may have done the work all
 the same: repeat the call with the same reference, and do not start over with a new one.
 
+## How we get labels
+
+The code is in `apps/api/src/modules/carriers/labels`. When a shipment is booked or
+cancelled, or its legs are replaced, each of its legs gets a job in `carrier-labels`. The
+job does not know what happened. It looks at the leg and does what is missing: a label for
+a leg on its way, and no label for a cancelled one. So jobs can come twice or late.
+
+1. `createLabel`, with the reference of the leg, such as `SHP-00012345-1`.
+2. The tracking number is saved, before anything else can go wrong.
+3. `fetchLabel`. If the document is not there yet, a new job looks again after 5 seconds,
+   then 10, and so on, for about 25 minutes.
+4. The document is saved and `label.ready` published. People who may see the shipment
+   download it from `/api/shipments/:id/legs/:legId/label`.
+
+An outage is tried again for a little over an hour. After that, or when the carrier
+refuses, `label.failed` is published and a dispatcher has to look at it. The words of the
+carrier are in `carrier_labels.last_error`.
+
+Three things keep us from paying twice:
+
+- **A lost answer.** `asked_at` is set while the carrier may have a booking whose number we
+  do not know. The next job repeats the call with the same reference and gets the first
+  booking back. After a cancellation it does the same, to learn which number to void.
+- **An old question.** Pronghorn forgets references after 24 hours. When `asked_at` is
+  older than 20 hours, the job stops, and somebody has to ask the carrier.
+- **Two jobs at once.** A job claims the label for 3 minutes in `claimed_until`. Otherwise
+  a slow purchase could reach the carrier after the void of the same leg.
+
 ## How webhooks come in
 
 Carriers send webhooks to `/webhooks/carriers/<carrier>`. The code is in
