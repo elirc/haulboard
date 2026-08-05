@@ -2,7 +2,8 @@
 
 A shipment has one status. It changes only through `ShipmentStatusService`, which
 locks the shipment, checks the table below, writes the history row and records the
-domain events in one transaction. It has two ways in:
+domain events in one transaction. It has two ways in, and `replaceLegs()` for
+[another plan](#replacing-legs):
 
 - `transition()` for decisions about the whole shipment: book, cancel, raise an
   exception. It fails with `invalid_transition` when that is not possible.
@@ -99,3 +100,16 @@ first attempt. Cancelling a shipment cancels every leg that is not delivered yet
 
 A first leg reporting "delivered" means it reached the hand-over point. It must
 not mark the shipment delivered.
+
+## Replacing legs
+
+A booking has one leg. Until the first pickup, a dispatcher can put other legs in its place
+with `PUT /api/shipments/:id/legs`: another carrier, another service, or several legs with
+a hand-over address between them. That is also the way out when a label could not be bought.
+
+- The old legs become `cancelled` and get `replaced_at`. Their labels are voided. The API
+  no longer shows them, and later scans of them change nothing.
+- The new legs start as `booked` and get labels of their own.
+- The status of the shipment does not change. After an `exception`, it stays there until
+  the next pickup.
+- The customer's price and promised date stay as they were.

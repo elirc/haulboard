@@ -37,8 +37,9 @@ every consumer has moved.
 | `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
 | `shipment.exception` | shipments | reason, legId | webhooks, notifications |
 | `shipment.cancelled` | shipments | reference, reason, cancelledBy (customer, staff or system) | carriers (void label), billing, webhooks, notifications |
-| `label.ready` | carriers | shipmentId, legId, trackingNumber | shipments, notifications |
-| `label.failed` | carriers | shipmentId, legId, operation (buy or void), reason | shipments, notifications |
+| `shipment.legs_changed` | shipments | reference, legs (the new ones) | carriers (labels) |
+| `label.ready` | carriers | shipmentId, legId, trackingNumber | notifications |
+| `label.failed` | carriers | shipmentId, legId, operation (buy or void), reason | notifications |
 | `tracking.event_recorded` | tracking | shipmentId, legId, carrierId, status (ours, or null), description, location, occurredAt, receivedAt | shipments |
 | `route.started` | fleet | routeId, startedAt, stops (stopId, legId, kind) | shipments |
 | `stop.completed` | fleet | stopId, legId, kind, completedAt, podId | shipments, tracking |
@@ -60,8 +61,11 @@ every consumer has moved.
   `cancelled` also publishes its own event, in the same transaction. A consumer
   listed for both acts on the specific one and ignores the matching
   `status_changed`. A customer who subscribes to both receives both.
-- **Labels.** A failed `buy` moves the shipment to `exception`. A failed `void`
-  leaves it `cancelled` and tells a dispatcher.
+- **Labels.** The carriers module tells `ShipmentStatusService` itself when it cannot buy a
+  label, in the transaction that publishes `label.failed`. So the shipments module does not
+  consume that event. A failed `buy` moves the shipment to `exception`, with a sentence for
+  the customer. A failed `void` changes no status. In the event, `reason` is what the
+  carrier said, and only for our staff.
 - **Delivered twice.** A dispatcher can reopen a delivered shipment, so
   `shipment.delivered` can be published twice for real. Billing creates a
   shipment's delivery charges once.
@@ -142,7 +146,7 @@ Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
 | --- | --- | --- |
 | `outbox-relay` | repeatable job | Moves outbox rows to consumer queues |
 | `events.<consumer>` | relay | One per consumer in the table above |
-| `carrier-labels` | events | Buys and voids labels |
+| `carrier-labels` | events | Buys, fetches and voids labels. See [how we get labels](carriers/README.md#how-we-get-labels) |
 | `carrier-polling` | repeatable job | Polls carriers that have no webhooks |
 | `inbound-webhooks` | API | Processes stored carrier webhook receipts |
 | `webhook-delivery` | events | Sends customer webhooks |

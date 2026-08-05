@@ -37,6 +37,8 @@ flowchart TD
   Warehouses --> Fleet
   Shipments --> Tracking
   Carriers --> Tracking
+  Carriers --> Labels[Carriers: labels]
+  Shipments --> Labels
   Shipments -.events.-> Webhooks[Customer webhooks]
   Shipments -.events.-> Billing
   Shipments -.events.-> Notifications
@@ -48,6 +50,10 @@ Solid lines are service calls. Dotted lines are domain events.
 Shipments and billing need each other: quotes need a price, and charges need the
 shipment. So rate cards and prices are a Nest module of their own, `PricingModule`,
 which knows customers but not shipments. Import that one to ask for a price.
+
+Shipments and carriers need each other too: quotes need rates, and labels need the
+shipment. So labels are a Nest module of their own as well, `LabelsModule`, which knows
+both.
 
 ## Roles
 

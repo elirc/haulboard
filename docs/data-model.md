@@ -46,7 +46,7 @@ erDiagram
 | `password_tokens` | Hash of the token in a set-password link, the admin who made it, expiry. At most one per user, deleted when used or when that admin leaves |
 | `quotes`, `quote_options` | A quote expires after 7 days and can be booked once. Each option is one carrier service, with its service level, our price, how much of it is fuel, the rate card it comes from, and what the carrier charges us. `missing_carriers` names who did not answer |
 | `shipments` | Status, origin and destination snapshot, service level, promised date, `status_occurred_at` |
-| `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet |
+| `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet. A replaced leg stays, with `replaced_at` set, and its `sequence` is not used again |
 | `parcels` | Weight in grams, size in millimetres |
 | `shipment_status_history` | From (empty for the creation), to, source, who, when it happened, when we heard |
 | `tracking_events` | About 10 per shipment. By far the largest table |
@@ -208,6 +208,7 @@ signature, recipient name, time.
 | --- | --- |
 | `carriers` | Pronghorn, Tidewater, Kestrel and our own fleet |
 | `carrier_calls` | One row per outbound call: operation, duration, outcome |
+| `carrier_labels` | One per leg that an outside carrier moves: state, the document, and why the last try failed. The tracking number is on the leg |
 | `inbound_webhook_receipts` | Raw body, signature and processing state of each carrier webhook, repeats included |
 | `webhook_subscriptions` | Customer URL, event types, signing secret, status |
 | `webhook_deliveries` | One per event and subscription, with attempts and next try |
