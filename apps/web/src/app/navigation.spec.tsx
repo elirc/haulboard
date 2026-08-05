@@ -62,10 +62,8 @@ describe('navigation', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  it('gives drivers no side navigation and lists their sections on Home', async () => {
-    const { user } = openAs('driver');
-    await user.click(await screen.findByRole('link', { name: 'Deliveries' }));
-
+  it('takes drivers to their only page, without a side navigation', async () => {
+    openAs('driver');
     expect(await heading('Deliveries')).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();

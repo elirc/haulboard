@@ -7,6 +7,7 @@ export { Dialog } from './Dialog';
 export { EmptyState } from './EmptyState';
 export { ErrorState } from './ErrorState';
 export { Facts } from './Facts';
+export { Field } from './Field';
 export { FilterBar } from './FilterBar';
 export { FormError } from './FormError';
 export { Loading } from './Loading';

@@ -110,7 +110,9 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 - A 401 needs no code in your page. The app checks the session, asks people to
   sign in and brings the same person back. What they had typed is lost.
 - Reads are tried again after a lost connection or a 5xx, but not after a timeout.
-  Writes never are.
+  Writes never are, unless the API does them only once however often it is asked. Then pass
+  `retry: repeat` to `useMutation` and `repeatable: true` to `api.post`, as in
+  `src/features/driver/driver-day.ts`.
 - Do not poll on warehouse and driver pages. Every request counts as activity, and
   a forgotten device would stay signed in.
 
@@ -124,6 +126,7 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 | `LoadMore`                 | Under a table that has more rows: `<LoadMore {...list} />`                                                                                            |
 | `Pager`                    | Under a table that has page numbers: `<Pager {...list} label="invoices" onPage={...} />`                                                              |
 | `TextField`, `SelectField` | Every field. They connect the label, the hint and the error                                                                                           |
+| `Field`                    | The same around a control without a component of its own, such as a file                                                                              |
 | `Button`                   | Something happens here. One `primary` per page, `danger` for what cannot be undone                                                                    |
 | `ButtonLink`               | Goes to another page, but matters as much as a button                                                                                                 |
 | `StatusBadge`              | The status of a shipment or a leg                                                                                                                     |

@@ -1,0 +1,30 @@
+.pad {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.canvas {
+  width: 100%;
+  aspect-ratio: 900 / 360;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: crosshair;
+  /* A finger draws here. It must not scroll the page at the same time. */
+  touch-action: none;
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
