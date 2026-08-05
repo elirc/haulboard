@@ -131,11 +131,18 @@ export class InvoicesRepository {
     return `INV-${year}-${String(row!.lastNumber).padStart(6, '0')}`;
   }
 
-  /** The charges have to come from `lockUninvoiced` in the same transaction. */
+  /**
+   * Get the charges from `lockUninvoiced` in the same transaction. Fails when one of them is
+   * on an invoice already: that invoice has a total, and has to keep its lines.
+   */
   async create(invoice: NewInvoice, chargeIds: string[], tx: Tx): Promise<Invoice> {
     const row = await tx.invoice.create({ data: invoice });
-    await tx.$executeRaw`
-      UPDATE charges SET invoice_id = ${row.id}::uuid WHERE id = ANY(${chargeIds}::uuid[])`;
+    const taken = await tx.$executeRaw`
+      UPDATE charges SET invoice_id = ${row.id}::uuid
+      WHERE id = ANY(${chargeIds}::uuid[]) AND invoice_id IS NULL`;
+    if (taken !== chargeIds.length) {
+      throw new Error(`Only ${taken} of ${chargeIds.length} charges were free to invoice`);
+    }
     return row;
   }
 

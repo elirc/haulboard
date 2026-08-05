@@ -2,7 +2,9 @@ import type { InvoiceLineView, InvoiceView } from '@haulboard/contracts';
 import type { ChargeType, Invoice } from '@haulboard/db';
 import { randomUUID } from 'node:crypto';
 import { InvoiceRun } from '../../src/modules/billing/invoice-run';
+import { InvoicesRepository } from '../../src/modules/billing/invoices.repository';
 import { OutboxService } from '../../src/platform/outbox/outbox.service';
+import { PrismaService } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
 import { bookedShipment } from '../support/shipments';
 
@@ -215,6 +217,47 @@ describe('invoices', () => {
       ]);
       expect(answers.map(({ status }) => status).sort()).toEqual([201, 409, 409]);
       expect(await totalsOf(customerId)).toEqual([1230]);
+    });
+
+    it('share the charges with a monthly run at the same moment', async () => {
+      const customerIds: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const customerId = await customerWith(1000);
+        await charge(customerId, 200, '2020-02-01T08:00:00Z');
+        customerIds.push(customerId);
+      }
+      const [, ...answers] = await Promise.all([
+        monthly.run(JANUARY_RUN),
+        ...customerIds.map((customerId) => issueNow(customerId)),
+      ]);
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+
+      // One invoice when the request came first. Otherwise January has its own.
+      for (const customerId of customerIds) {
+        const charges = await t.prisma.charge.findMany({ where: { customerId } });
+        const invoices = await invoicesOf(customerId);
+        const linesOf = (invoice: Invoice) => charges.filter((c) => c.invoiceId === invoice.id);
+        expect(invoices.flatMap(linesOf)).toHaveLength(2);
+        for (const invoice of invoices) {
+          const sum = linesOf(invoice).reduce((total, line) => total + line.amountCents, 0);
+          expect(invoice.totalCents).toBe(sum);
+        }
+      }
+      await expectNoGaps();
+    });
+
+    it('do not take a charge from another invoice', async () => {
+      const customerId = await customerWith(1000);
+      const { id }: InvoiceView = (await issueNow(customerId).expect(201)).body;
+      const first = await t.prisma.invoice.findUniqueOrThrow({ where: { id } });
+      const line = await t.prisma.charge.findFirstOrThrow({ where: { invoiceId: id } });
+
+      const second = { ...first, id: randomUUID(), number: 'INV-2020-999999' };
+      const create = t.app
+        .get(PrismaService)
+        .transaction((tx) => t.app.get(InvoicesRepository).create(second, [line.id], tx));
+      await expect(create).rejects.toThrow('Only 0 of 1 charges');
+      expect(await totalsOf(customerId)).toEqual([1000]);
     });
 
     it('are for billing staff to ask for', async () => {
