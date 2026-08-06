@@ -25,6 +25,9 @@ const MAX_PER_CUSTOMER = 20;
 
 const OLD_SECRET_MS = 24 * 60 * 60 * 1000;
 
+const OFF_NOTICE =
+  'Events that happen while this webhook is off are not sent, also not later. What was already waiting is sent when you turn it on again.';
+
 @Injectable()
 export class WebhookSubscriptionsService {
   constructor(
@@ -157,6 +160,7 @@ function toWebhook(row: WebhookSubscription): Webhook {
     description: row.description,
     eventTypes: row.eventTypes as WebhookEventType[],
     status: row.status,
+    notice: row.status === 'active' ? null : OFF_NOTICE,
     failingSince: row.failingSince?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };

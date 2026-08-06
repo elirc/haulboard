@@ -161,7 +161,8 @@ and 12 hours, with jitter. `Retry-After` can make a wait longer, up to 12 hours.
 that the delivery is marked as `failed`. Moving it to `webhook_dead_letters` comes later.
 
 - **Paused or disabled.** What is waiting stays, and continues when the webhook is on
-  again. Events from the time in between are not sent later.
+  again. Events that happen in between are not sent at all, also not later. The API says so
+  in `notice` while a webhook is off.
 - **Disabled by us.** That happens after 20 failed tries in a row over at least three
   days. The users of the account get an email.
 - **Test.** Goes out once, also while the webhook is off, and does not count as a failure.

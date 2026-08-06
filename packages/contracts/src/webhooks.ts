@@ -126,6 +126,8 @@ export interface Webhook {
   description: string | null;
   eventTypes: WebhookEventType[];
   status: WebhookStatus;
+  /** What it means that the webhook is off, to show next to the status. Null while it is on. */
+  notice: string | null;
   /** The first of the tries that failed one after the other. Null when the last one worked. */
   failingSince: string | null;
   createdAt: string;
