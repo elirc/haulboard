@@ -3,7 +3,13 @@ CREATE TYPE "label_status" AS ENUM ('requested', 'pending', 'ready', 'buy_failed
 
 -- AlterTable
 -- Nullable and without a default, so it is quick on a table of any size.
-ALTER TABLE "shipment_legs" ADD COLUMN     "replaced_at" TIMESTAMPTZ(3);
+ALTER TABLE "shipment_legs" ADD COLUMN     "replaced_at" TIMESTAMPTZ(3),
+ADD COLUMN     "started_at" TIMESTAMPTZ(3);
+
+-- Legs that are on their way already. We cannot tell when an exception came, so it counts
+-- as started, and nobody replaces the legs of goods that have left.
+UPDATE "shipment_legs" SET "started_at" = "status_occurred_at"
+WHERE "status" NOT IN ('created', 'booked', 'cancelled');
 
 -- CreateTable
 CREATE TABLE "carrier_labels" (

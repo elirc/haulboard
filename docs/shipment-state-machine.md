@@ -107,6 +107,10 @@ A booking has one leg. Until the first pickup, a dispatcher can put other legs i
 with `PUT /api/shipments/:id/legs`: another carrier, another service, or several legs with
 a hand-over address between them. That is also the way out when a label could not be bought.
 
+The first report that a carrier or driver has the goods closes this way, also when it comes
+too late to change the status. It is kept in `started_at` of the leg. An exception from a
+carrier counts, because carriers only report problems with goods that they have.
+
 - The old legs become `cancelled` and get `replaced_at`. Their labels are voided. The API
   no longer shows them, and later scans of them change nothing.
 - The new legs start as `booked` and get labels of their own.

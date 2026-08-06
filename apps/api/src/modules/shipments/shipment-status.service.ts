@@ -18,6 +18,7 @@ import {
   currentLegIndex,
   decideLeg,
   shipmentStatusFromLegs,
+  showsPickup,
   type LegDecision,
   type LegReport,
 } from './leg-rules';
@@ -41,9 +42,6 @@ export interface NewLeg {
   origin: Address;
   destination: Address;
 }
-
-/** Once the shipment has been in one of these, a carrier or a driver has the goods. */
-const MOVING: ShipmentStatus[] = ['picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
 
 interface Change {
   to: ShipmentStatus;
@@ -154,7 +152,10 @@ export class ShipmentStatusService {
    */
   async replaceLegs(tx: Tx, caller: Caller, shipmentId: string, plan: NewLeg[]): Promise<void> {
     const shipment = await this.lock(tx, caller, shipmentId);
-    if (!(await this.isWaitingForPickup(tx, shipment))) {
+    // An exception can come before the pickup, such as a failed label, or after it.
+    const isBooked = shipment.status === 'booked' || shipment.status === 'exception';
+    const hasStarted = shipment.legs.some((leg) => leg.startedAt && !leg.replacedAt);
+    if (!isBooked || hasStarted) {
       throw new ConflictError(
         'The legs can only change between the booking and the first pickup',
         'legs_fixed',
@@ -214,11 +215,18 @@ export class ShipmentStatusService {
     const mayUndoReopen = leg.status === 'exception' && report.status === 'delivered';
     const reopenedAt = mayUndoReopen ? await this.lastReopened(tx, shipment.id) : null;
     const decision = decideLeg({ ...leg, reopenedAt }, report, new Date());
-    if (decision === 'ignore') return { decision, shipmentStatus: shipment.status };
+    const startedAt = leg.startedAt ?? (showsPickup(report) ? report.occurredAt : null);
+    if (decision === 'ignore') {
+      // Too late for the status, and maybe still the first sign that the goods have left.
+      if (startedAt !== leg.startedAt) {
+        await tx.shipmentLeg.update({ where: { id: leg.id }, data: { startedAt } });
+      }
+      return { decision, shipmentStatus: shipment.status };
+    }
 
     await tx.shipmentLeg.update({
       where: { id: leg.id },
-      data: { status: report.status, statusOccurredAt: report.occurredAt },
+      data: { status: report.status, statusOccurredAt: report.occurredAt, startedAt },
     });
     const to = shipmentStatusFromLegs(
       shipment.legs.map(({ id, status }) => (id === leg.id ? report.status : status)),
@@ -248,15 +256,6 @@ export class ShipmentStatusService {
     });
     if (!shipment) throw new NotFoundError('Shipment');
     return shipment;
-  }
-
-  /** An exception can come before the pickup, such as a failed label, or after it. */
-  private async isWaitingForPickup(tx: Tx, { id, status }: LockedShipment): Promise<boolean> {
-    if (status !== 'exception') return status === 'booked';
-    const moved = await tx.shipmentStatusHistory.count({
-      where: { shipmentId: id, toStatus: { in: MOVING } },
-    });
-    return moved === 0;
   }
 
   /** Only a reopened shipment ever leaves `delivered`. */

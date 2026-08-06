@@ -3,6 +3,7 @@ import {
   currentLegIndex,
   decideLeg,
   shipmentStatusFromLegs,
+  showsPickup,
   type LegReport,
   type ReportSource,
 } from './leg-rules';
@@ -120,6 +121,19 @@ describe('shipmentStatusFromLegs', () => {
 
   it('has no answer without legs', () => {
     expect(() => shipmentStatusFromLegs([])).toThrow('without active legs');
+  });
+});
+
+describe('showsPickup', () => {
+  it.each<[ReportSource, ShipmentStatus, boolean]>([
+    ['carrier:pronghorn', 'picked_up', true],
+    ['carrier:pronghorn', 'out_for_delivery', true],
+    ['carrier:pronghorn', 'exception', true],
+    ['driver', 'delivered', true],
+    ['driver', 'exception', false],
+    ['system', 'exception', false],
+  ])('%s reports %s: %s', (source, status, expected) => {
+    expect(showsPickup({ source, status })).toBe(expected);
   });
 });
 
