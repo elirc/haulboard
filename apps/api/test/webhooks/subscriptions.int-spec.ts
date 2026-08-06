@@ -55,6 +55,16 @@ describe('webhook subscriptions', () => {
     expect(JSON.stringify(audit.map((entry) => entry.details))).not.toMatch(/hbws_|token/);
   });
 
+  it('says what a pause means, for as long as it lasts', async () => {
+    const { id, notice } = await create();
+    expect(notice).toBeNull();
+    const change = (status: string) =>
+      customer.patch(`/api/webhooks/${id}`, { status }).expect(200);
+    const paused = await change('paused');
+    expect(paused.body.notice).toContain('are not sent, also not later');
+    expect((await change('active')).body.notice).toBeNull();
+  });
+
   it('hides the webhooks of another customer', async () => {
     const { id } = await create();
     const other = await t.as('customer', (await t.createCustomer()).id);
