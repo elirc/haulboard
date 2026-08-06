@@ -14,8 +14,12 @@ import { TargetRefusedError, WebhookTargets } from './webhook-targets';
 
 const BATCH_SIZE = 50;
 
-/** So that one receiver that is slow, or far behind, cannot fill the batches of the others. */
+/**
+ * So that receivers that are slow, or far behind, cannot fill the batches of the others. One
+ * customer can have 20 webhooks, which is why a limit for each webhook is not enough.
+ */
 const PER_WEBHOOK = 5;
+const PER_CUSTOMER = 20;
 
 const TIMEOUT_MS = 5000;
 
@@ -68,20 +72,25 @@ export class WebhookSender implements JobProcessor, OnModuleInit {
   private claimDue(): Promise<ClaimedDelivery[]> {
     return this.prisma.transaction(async (tx) => {
       const due = await tx.$queryRaw<{ id: string }[]>`
-        SELECT due.id
-        FROM webhook_subscriptions s
-        CROSS JOIN LATERAL (
-          SELECT d.id, d.next_try_at
-          FROM webhook_deliveries d
-          WHERE d.subscription_id = s.id
-            AND d.status = 'queued'
-            AND d.next_try_at <= now()
-            AND (s.status = 'active' OR d.event_type = ${WEBHOOK_TEST_TYPE})
-          ORDER BY d.next_try_at
-          LIMIT ${PER_WEBHOOK}
-          FOR UPDATE OF d SKIP LOCKED
-        ) due
-        ORDER BY due.next_try_at
+        SELECT id
+        FROM (
+          SELECT due.id, due.next_try_at,
+            row_number() OVER (PARTITION BY s.customer_id ORDER BY due.next_try_at) AS place
+          FROM webhook_subscriptions s
+          CROSS JOIN LATERAL (
+            SELECT d.id, d.next_try_at
+            FROM webhook_deliveries d
+            WHERE d.subscription_id = s.id
+              AND d.status = 'queued'
+              AND d.next_try_at <= now()
+              AND (s.status = 'active' OR d.event_type = ${WEBHOOK_TEST_TYPE})
+            ORDER BY d.next_try_at
+            LIMIT ${PER_WEBHOOK}
+            FOR UPDATE OF d SKIP LOCKED
+          ) due
+        ) ranked
+        WHERE place <= ${PER_CUSTOMER}
+        ORDER BY next_try_at
         LIMIT ${BATCH_SIZE}`;
       if (due.length === 0) return [];
 
