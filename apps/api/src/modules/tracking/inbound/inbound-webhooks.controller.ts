@@ -13,6 +13,7 @@ import { APP_CONFIG, type AppConfig } from '../../../config/config';
 import { Public } from '../../../platform/auth/decorators';
 import { UnauthorizedError } from '../../../platform/http/errors';
 import { InboundWebhooksService } from './inbound-webhooks.service';
+import { kestrelDigestMatches } from './kestrel.webhook';
 import { pronghornSignatureProblem } from './pronghorn.webhook';
 
 /**
@@ -44,6 +45,23 @@ export class InboundWebhooksController {
     await this.webhooks.accept({
       carrierId: 'pronghorn',
       headers: { 'x-pronghorn-signature': signature },
+      body: rawBody.toString('utf8'),
+    });
+  }
+
+  @Post('kestrel')
+  @HttpCode(202)
+  async kestrel(
+    @Req() { rawBody = Buffer.alloc(0) }: RawBodyRequest<Request>,
+    @Headers('x-kestrel-digest') digest?: string,
+  ): Promise<void> {
+    if (!kestrelDigestMatches(this.config.KESTREL_WEBHOOK_SECRET, digest, rawBody)) {
+      // Kestrel's staging and production signed differently during onboarding.
+      this.logger.warn('The digest of a webhook for kestrel does not match');
+    }
+    await this.webhooks.accept({
+      carrierId: 'kestrel',
+      headers: { 'x-kestrel-digest': digest },
       body: rawBody.toString('utf8'),
     });
   }

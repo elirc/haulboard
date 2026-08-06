@@ -11,12 +11,14 @@ import {
 import { ProcessorRegistry } from '../../../platform/jobs/processor-registry';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { TrackingService } from '../tracking.service';
+import { readKestrelWebhook } from './kestrel.webhook';
 import { readPronghornWebhook } from './pronghorn.webhook';
 import type { WebhookContent } from './webhook-content';
 
 /** One for each carrier that sends webhooks. Throws when it cannot read the body. */
 const READERS: Record<string, (body: string) => WebhookContent> = {
   pronghorn: readPronghornWebhook,
+  kestrel: readKestrelWebhook,
 };
 
 /** With a base of 2 seconds, the last try comes about 20 minutes after the first. */
