@@ -1,3 +1,4 @@
+import { startKestrel } from '@haulboard/carrier-kestrel';
 import { startPronghorn } from '@haulboard/carrier-pronghorn';
 import { startTidewater } from '@haulboard/carrier-tidewater';
 import type { DomainEvent, DomainEventType, ShipmentDetail } from '@haulboard/contracts';
@@ -11,7 +12,7 @@ import { CarriersService } from '../../src/modules/carriers/carriers.service';
 import type { LabelJob } from '../../src/modules/carriers/labels/label-jobs';
 import { LabelsConsumer } from '../../src/modules/carriers/labels/labels.consumer';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
-import { bookedShipment } from '../support/shipments';
+import { address, bookedShipment } from '../support/shipments';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -20,6 +21,7 @@ describe('labels', () => {
   let t: TestApp;
   let pronghorn: Awaited<ReturnType<typeof startPronghorn>>;
   let tidewater: Awaited<ReturnType<typeof startTidewater>>;
+  let kestrel: Awaited<ReturnType<typeof startKestrel>>;
   /** Tidewater needs 3 seconds for a document, by this clock. */
   let clock = new Date();
   let customerId: string;
@@ -29,9 +31,11 @@ describe('labels', () => {
   beforeAll(async () => {
     pronghorn = await startPronghorn({ holdMs: 0 });
     tidewater = await startTidewater({ holdMs: 0, now: () => clock, labelDelayMs: 3_000 });
+    kestrel = await startKestrel({ holdMs: 0 });
     // Read when the application starts, so the mocks have to run first.
     process.env.PRONGHORN_URL = pronghorn.url;
     process.env.TIDEWATER_URL = tidewater.url;
+    process.env.KESTREL_URL = kestrel.url;
     t = await createTestApp({ consumers: ['carrier-labels'] });
     ({ id: customerId } = await t.createCustomer());
     customer = await t.as('customer', customerId);
@@ -41,13 +45,20 @@ describe('labels', () => {
   afterAll(async () => {
     delete process.env.PRONGHORN_URL;
     delete process.env.TIDEWATER_URL;
+    delete process.env.KESTREL_URL;
     await t.close();
-    await Promise.all([pronghorn.close(), tidewater.close()]);
+    await Promise.all([pronghorn.close(), tidewater.close(), kestrel.close()]);
   });
 
   const book = async (carrierId = 'pronghorn') => {
     const { id, reference, legIds } = await bookedShipment(t, customerId, [carrierId]);
-    return { id, reference, legId: legIds[0]! };
+    const legId = legIds[0]!;
+    if (carrierId === 'kestrel') {
+      // It delivers on the same day only within one city.
+      const destination = address('Quillon Books');
+      await t.prisma.shipmentLeg.update({ where: { id: legId }, data: { destination } });
+    }
+    return { id, reference, legId };
   };
   const cancel = (id: string) => customer.post(`/api/shipments/${id}/cancel`).expect(200);
   const load = async (id: string): Promise<ShipmentDetail> =>
@@ -55,7 +66,7 @@ describe('labels', () => {
   const labelOf = (legId: string) =>
     t.prisma.carrierLabel.findUniqueOrThrow({ where: { legId }, include: { leg: true } });
   const parcelsOf = (reference: string) =>
-    [pronghorn, tidewater].flatMap(({ control }) =>
+    [pronghorn, tidewater, kestrel].flatMap(({ control }) =>
       control.state().parcels.filter((parcel) => parcel.reference.startsWith(`${reference}-`)),
     );
   const payloadsOf = async (id: string, type: DomainEventType) => {
@@ -268,19 +279,22 @@ describe('labels', () => {
       expect((await labelOf(legId)).status).toBe('voided');
     });
 
+    // Kestrel would sell another label after the void, so only the claim protects us there.
     it.each([
-      ['comes back', false],
-      ['is lost', true],
+      ['pronghorn', 'comes back', false],
+      ['pronghorn', 'is lost', true],
+      ['kestrel', 'comes back', false],
+      ['kestrel', 'is lost', true],
     ])(
-      'voids a label that was bought during the cancellation, when its answer %s',
-      async (_case, isLost) => {
-        const adapter = adapterOf('pronghorn');
+      'voids a label that %s sold during the cancellation, when the answer %s',
+      async (carrierId, _case, isLost) => {
+        const adapter = adapterOf(carrierId);
         const createLabel = adapter.createLabel.bind(adapter);
-        const { id, reference, legId } = await book();
+        const { id, reference, legId } = await book(carrierId);
         jest.spyOn(adapter, 'createLabel').mockImplementationOnce(async (request) => {
           const created = await createLabel(request);
           await cancel(id);
-          if (isLost) throw new CarrierTimeout('pronghorn', 'No answer', { mayHaveWorked: true });
+          if (isLost) throw new CarrierTimeout(carrierId, 'No answer', { mayHaveWorked: true });
           return created;
         });
         await t.settle();
