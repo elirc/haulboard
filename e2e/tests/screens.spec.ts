@@ -274,10 +274,65 @@ test('billing staff look at the invoices of everybody', async ({ page }) => {
   await picture(page, 'invoice-billing');
 });
 
-test('a driver gets the simple view', async ({ page }) => {
+test('a driver delivers, and the customer sees the proof', async ({ page, isMobile }) => {
   await signIn(page, 'driver@haulboard.example');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await picture(page, 'home-driver');
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+  await expect(page.getByText('North, morning')).toBeVisible();
+  await picture(page, 'driver-today');
+  // Both windows share one route, and a stop is done only once.
+  test.skip(!isMobile, 'Drivers work on a phone');
+
+  await page.getByRole('link', { name: 'Go to stop 2' }).click();
+  await expect(page.getByRole('link', { name: '312-555-0164' })).toBeVisible();
+  await picture(page, 'driver-stop');
+  await page.getByRole('button', { name: 'I have arrived' }).click();
+  await page.getByLabel('Who takes the goods?').fill('Robin Reader');
+  await page.getByLabel('Photo').setInputFiles({
+    name: 'IMG_0001.PNG',
+    mimeType: 'image/png',
+    // A screenshot is a real picture, so the browser can scale it down.
+    buffer: await page.screenshot(),
+  });
+  const pad = page.getByRole('img', { name: 'Not signed yet' });
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 80);
+  await page.mouse.down();
+  for (const [x, y] of [
+    [80, 30],
+    [100, 95],
+    [150, 45],
+    [175, 90],
+    [260, 60],
+  ] as const) {
+    await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
+  }
+  await page.mouse.up();
+  await expect(page.getByRole('img', { name: 'Signed', exact: true })).toBeVisible();
+  await picture(page, 'driver-proof');
+  const reference = await page.getByText(/shipment SHP-/).innerText();
+  await page.getByRole('button', { name: 'Complete delivery' }).click();
+  await expect(page.getByText('Stop 2 is done')).toBeVisible();
+  await picture(page, 'driver-stop-done');
+
+  await page.getByRole('link', { name: 'Go to stop 3' }).click();
+  await page.getByRole('button', { name: 'I could not deliver' }).click();
+  await page.getByLabel('What happened?').selectOption('Something else');
+  await picture(page, 'driver-fail', { wholePage: false });
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+
+  await signIn(page, FERNWOOD, '/shipments');
+  await page.getByRole('link', { name: /SHP-\d+/.exec(reference)![0] }).click();
+  await expect(page.getByText('Taken by Robin Reader')).toBeVisible();
+  // The worker tells the shipment about the delivery a moment later.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText('Delivered').first()).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  await expect(page.getByRole('img', { name: 'Signature of Robin Reader' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await picture(page, 'shipment-delivered');
 });
 
 test('somebody with an invitation chooses a password', async ({ page, baseURL }) => {
