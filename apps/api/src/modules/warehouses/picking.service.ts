@@ -66,12 +66,20 @@ export class PickingService {
     });
   }
 
-  /** Confirming again changes nothing. */
+  /** The same confirmation again changes nothing. Another one is refused, not ignored. */
   async confirm(caller: Caller, id: string, input: ConfirmPickInput): Promise<PickTask> {
     const { pickedQuantity, packingBinId } = input;
     return this.prisma.transaction(async (tx) => {
       const task = await this.lockOwn(tx, caller, id);
-      if (task.status === 'done') return toTask(task);
+      if (task.status === 'done') {
+        if (isRepeat(task, input)) return toTask(task);
+        const { pickedQuantity: picked, packingBin } = task;
+        throw new ConflictError(
+          `This task is done, with ${picked} picked. That was not changed`,
+          'already_picked',
+          { pickedQuantity: picked, packingBin },
+        );
+      }
 
       const { orderId, skuId, binId, quantity } = task;
       const { warehouseId } = task.line.order;
@@ -144,6 +152,11 @@ export class PickingService {
     }
     return task;
   }
+}
+
+function isRepeat(task: TaskRow, { pickedQuantity, packingBinId }: ConfirmPickInput): boolean {
+  if (task.pickedQuantity !== pickedQuantity) return false;
+  return pickedQuantity === 0 || task.packingBinId === packingBinId;
 }
 
 function toTask({ line, level, packingBin, ...row }: TaskRow): PickTask {

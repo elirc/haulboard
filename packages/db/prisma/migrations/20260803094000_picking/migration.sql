@@ -15,4 +15,4 @@ ALTER TABLE "pick_tasks"
   ADD CONSTRAINT "pick_tasks_picker_check" CHECK (("status" = 'open') = ("picker_id" IS NULL)),
   ADD CONSTRAINT "pick_tasks_done_check" CHECK (("status" = 'done') = ("picked_quantity" IS NOT NULL)),
   ADD CONSTRAINT "pick_tasks_picked_check" CHECK ("picked_quantity" BETWEEN 0 AND "quantity"),
-  ADD CONSTRAINT "pick_tasks_packing_check" CHECK ("picked_quantity" = 0 OR ("picked_quantity" IS NULL) = ("packing_bin_id" IS NULL));
+  ADD CONSTRAINT "pick_tasks_packing_check" CHECK (("packing_bin_id" IS NOT NULL) = (COALESCE("picked_quantity", 0) > 0));

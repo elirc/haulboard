@@ -148,6 +148,27 @@ describe('picking', () => {
     expect((await levelOf(lines[0]!.skuId, packing.id))?.onHand).toBe(6);
   });
 
+  it('says so when a second confirmation is not the same', async () => {
+    const { warehouseId, packing, lines } = await allocatedOrder(6);
+    const otherBin = await createBin(t, warehouseId, 'packing');
+    const task = (await next(picker, warehouseId))!;
+    await confirm(picker, task, 5, packing).expect(200);
+
+    const refused = await confirm(picker, task, 6, packing).expect(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'already_picked',
+      details: { pickedQuantity: 5, packingBin: { id: packing.id } },
+    });
+    await confirm(picker, task, 5, otherBin).expect(409);
+    expect((await levelOf(lines[0]!.skuId, packing.id))?.onHand).toBe(5);
+  });
+
+  it('has a constraint against a packing bin without picked units', async () => {
+    const { orderId, packing } = await allocatedOrder(1);
+    const tasks = { where: { orderId }, data: { packingBinId: packing.id } };
+    await expect(t.prisma.pickTask.updateMany(tasks)).rejects.toThrow('pick_tasks_packing_check');
+  });
+
   it('takes a confirmation only from the picker who has the task', async () => {
     const { warehouseId, packing } = await allocatedOrder(2);
     const task = (await next(picker, warehouseId))!;
