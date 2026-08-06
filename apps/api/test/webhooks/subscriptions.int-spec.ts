@@ -128,11 +128,27 @@ describe('webhook subscriptions', () => {
     const hoursLeft = (row.previousSecretUntil!.getTime() - Date.now()) / 3_600_000;
     expect(Math.round(hoursLeft)).toBe(24);
 
+    const { body } = await customer.post(`/api/webhooks/${id}/rotate-secret`).expect(409);
+    expect(body.error.code).toBe('secret_just_changed');
+    expect(await read()).toMatchObject({ secret: second, previousSecret: first });
+
     const third = await rotate({ dropOld: true });
     expect(await read()).toMatchObject({
       secret: third,
       previousSecret: null,
       previousSecretUntil: null,
+    });
+  });
+
+  it('counts one of two clicks at the same moment, and shows the secret that was kept', async () => {
+    const { id, secret: first } = await create();
+    const click = () => customer.post(`/api/webhooks/${id}/rotate-secret`);
+    const answers = await Promise.all([click(), click()]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const { body } = answers.find(({ status }) => status === 200)!;
+    expect(await t.prisma.webhookSubscription.findUnique({ where: { id } })).toMatchObject({
+      secret: body.secret,
+      previousSecret: first,
     });
   });
 
