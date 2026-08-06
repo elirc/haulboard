@@ -140,6 +140,26 @@ describe('webhook deliveries', () => {
     expect((await deliveriesOf(id)).every(({ status }) => status === 'delivered')).toBe(true);
   });
 
+  it('leaves room for others when one customer is far behind', async () => {
+    // Together these are due before the other one, and more than one batch can hold.
+    for (let i = 0; i < 11; i++) await subscribe();
+    for (let i = 0; i < 5; i++) await publish();
+
+    const { id: otherId } = await t.createCustomer();
+    const other = await t.as('customer', otherId);
+    await other
+      .post('/api/webhooks', { url: `${receiver.url}/other`, eventTypes: ['shipment.booked'] })
+      .expect(201);
+    await publish(booked, otherId);
+
+    await runJob();
+    expect(receiver.received).toHaveLength(56);
+    // In the first batch: at most 20 of the first customer, and then this one.
+    const place = receiver.received.findIndex(({ path }) => path.endsWith('/other'));
+    expect(place).toBeGreaterThanOrEqual(0);
+    expect(place).toBeLessThanOrEqual(20);
+  });
+
   it('tries again after a minute, as the same delivery with a new signature', async () => {
     const { id, secret } = await subscribe();
     answerWith(500);
