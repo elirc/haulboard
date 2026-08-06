@@ -1,13 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { LookupAddress } from 'node:dns';
-import { lookup } from 'node:dns/promises';
+import { lookup, Resolver } from 'node:dns/promises';
 import { isIP, type LookupFunction } from 'node:net';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { InvalidInputError } from '../../platform/http/errors';
 import { isPublicAddress } from './public-address';
 
-const LOOKUP_TIMEOUT_MS = 5000;
+/** Leaves some of the five seconds of a request for the request itself. */
+const LOOKUP_TIMEOUT_MS = 3000;
 
 /**
  * One text for "does not exist" and "is private", so that nobody can use us to find out
@@ -63,15 +63,37 @@ export class WebhookTargets {
     };
   }
 
-  /** Tests replace this one, because they have no internet. */
-  resolve(hostname: string): Promise<LookupAddress[]> {
-    return lookup(hostname, { all: true });
+  /** Rejects or returns nothing when there is no address. */
+  async resolve(hostname: string): Promise<LookupAddress[]> {
+    const family = isIP(hostname);
+    if (family) return [{ address: hostname, family }];
+    // Knows `localhost` and the hosts file, which are not in the DNS. But it keeps one of a few
+    // threads busy for as long as the name server is silent, whether we still wait or not.
+    // Customers choose the name server, so this is only for a developer machine.
+    if (this.config.WEBHOOK_TARGETS === 'any') return lookup(hostname, { all: true });
+
+    const resolver = this.newResolver();
+    const timer = setTimeout(() => resolver.cancel(), LOOKUP_TIMEOUT_MS);
+    // One of the two is enough: many hosts have no IPv6 address.
+    const [ipv4, ipv6] = await Promise.all([
+      resolver.resolve4(hostname).catch(() => []),
+      resolver.resolve6(hostname).catch(() => []),
+    ]).finally(() => clearTimeout(timer));
+    return [
+      ...ipv4.map((address) => ({ address, family: 4 })),
+      ...ipv6.map((address) => ({ address, family: 6 })),
+    ];
+  }
+
+  /** Tests give it a name server of their own. */
+  newResolver(): Resolver {
+    return new Resolver();
   }
 
   private async addressesOf(hostname: string): Promise<LookupAddress[]> {
     let addresses: LookupAddress[] = [];
     try {
-      addresses = await Promise.race([this.resolve(hostname), giveUp()]);
+      addresses = await this.resolve(hostname);
     } catch {
       // The same as no addresses.
     }
@@ -96,8 +118,3 @@ export class WebhookTargets {
 
 /** `[::1]` in a URL is the address `::1`. */
 const withoutBrackets = (hostname: string): string => hostname.replace(/^\[|\]$/g, '');
-
-async function giveUp(): Promise<never> {
-  await sleep(LOOKUP_TIMEOUT_MS, undefined, { ref: false });
-  throw new Error('The name server did not answer');
-}
