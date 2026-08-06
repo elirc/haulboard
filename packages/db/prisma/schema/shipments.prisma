@@ -118,6 +118,9 @@ model ShipmentLeg {
   statusOccurredAt DateTime     @default(now()) @map("status_occurred_at") @db.Timestamptz(3)
   origin         Json
   destination    Json
+  /// The first report that a carrier or driver has the goods, even one that came too late
+  /// to change the status. From then on, the legs of the shipment stay as they are.
+  startedAt      DateTime?      @map("started_at") @db.Timestamptz(3)
   /// When a dispatcher put other legs in its place. It stays, because its carrier knows it.
   replacedAt     DateTime?      @map("replaced_at") @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)

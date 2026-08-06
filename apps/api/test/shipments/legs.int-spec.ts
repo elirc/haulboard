@@ -1,5 +1,6 @@
 import type { ReplaceLegsRequest, ShipmentDetail, ShipmentStatus } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
+import type { ReportSource } from '../../src/modules/shipments/leg-rules';
 import { ShipmentStatusService } from '../../src/modules/shipments/shipment-status.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
@@ -35,13 +36,18 @@ describe('replacing the legs of a shipment', () => {
 
   const replace = (id: string, body: object = byVan, client = dispatcher) =>
     client.put(`/api/shipments/${id}/legs`, body);
-  const report = (legId: string, status: ShipmentStatus) =>
+  const report = (
+    legId: string,
+    status: ShipmentStatus,
+    source: ReportSource = 'carrier:pronghorn',
+    occurredAt = new Date(),
+  ) =>
     t.app.get(PrismaService).transaction((tx) =>
       t.app.get(ShipmentStatusService).recordLegStatus(tx, systemContext('test'), {
         legId,
         status,
-        source: 'carrier:pronghorn',
-        occurredAt: new Date(),
+        source,
+        occurredAt,
         reason: 'Something went wrong',
       }),
     );
@@ -112,7 +118,7 @@ describe('replacing the legs of a shipment', () => {
 
   it('solves an exception from before the pickup, which stays until that pickup', async () => {
     const { id, legIds } = await bookedShipment(t, customerId);
-    await report(legIds[0]!, 'exception');
+    await report(legIds[0]!, 'exception', 'system');
     const { body } = await replace(id).expect(200);
     const shipment: ShipmentDetail = body;
     expect(shipment.status).toBe('exception');
@@ -141,6 +147,38 @@ describe('replacing the legs of a shipment', () => {
       expect(body.error.code).toBe('legs_fixed');
       expect(await legsInTable(id)).toEqual(before);
     }
+  });
+
+  describe('is refused when the carrier has the goods, whatever the status says', () => {
+    const refused = async (id: string) => {
+      const { body } = await replace(id).expect(409);
+      expect(body.error.code).toBe('legs_fixed');
+    };
+
+    it('after a problem that came without a pickup scan', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId);
+      await report(legIds[0]!, 'exception');
+      await refused(id);
+    });
+
+    it('after a pickup scan that was too late to change the status', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId);
+      const pickedUpAt = new Date(Date.now() - 60_000);
+      await report(legIds[0]!, 'exception', 'system');
+      expect(await report(legIds[0]!, 'picked_up', undefined, pickedUpAt)).toMatchObject({
+        decision: 'ignore',
+        shipmentStatus: 'exception',
+      });
+      await refused(id);
+    });
+
+    it('after a problem with a new leg, while the first problem is still shown', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId);
+      await report(legIds[0]!, 'exception', 'system');
+      const { body } = await replace(id).expect(200);
+      await report((body as ShipmentDetail).legs[0]!.id, 'exception');
+      await refused(id);
+    });
   });
 
   it('checks the carriers and their services', async () => {

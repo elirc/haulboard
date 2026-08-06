@@ -70,6 +70,23 @@ export function decideLeg(leg: LegState, report: LegReport, now: Date): LegDecis
   return time > since ? 'change' : 'ignore';
 }
 
+const MOVING: readonly ShipmentStatus[] = [
+  'picked_up',
+  'in_transit',
+  'out_for_delivery',
+  'delivered',
+];
+
+/**
+ * Whether a report shows that a carrier or driver has the goods. Carriers only report
+ * problems with goods that they have. A driver can also mean that nobody was there to
+ * hand them over, and the system that there is no label.
+ */
+export function showsPickup({ status, source }: Omit<LegReport, 'occurredAt'>): boolean {
+  if (status === 'exception') return source.startsWith('carrier:');
+  return MOVING.includes(status);
+}
+
 const NOT_STARTED: readonly ShipmentStatus[] = ['created', 'booked'];
 
 /**
