@@ -1,0 +1,17 @@
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: var(--space-3);
+}
+
+/* The same height, whatever shape they have. */
+.pictures img {
+  display: block;
+  max-width: 100%;
+  height: 12rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  object-fit: contain;
+}

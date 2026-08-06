@@ -256,6 +256,29 @@ describe('one shipment', () => {
     expect(await screen.findByText(/Contact us if you want to cancel it/)).toBeInTheDocument();
   });
 
+  it('shows who took the goods from our own driver', async () => {
+    const ours = { ...leg(null), carrier: { id: 'own_fleet', name: 'Our fleet' } };
+    const proof = {
+      id: 'proof-1',
+      recipientName: 'Jo Doe',
+      deliveredAt: '2026-07-03T10:00:00.000Z',
+      photoUrl: '/api/shipments/shipment-1/proofs/proof-1/photo',
+      signatureUrl: null,
+    };
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: shipment({ legs: [ours] }) }),
+      'GET /api/shipments/shipment-1/proofs': () => ({ body: [proof] }),
+    });
+    renderApp({ path: '/shipments/shipment-1', sections });
+    expect(await screen.findByText(/^Taken by Jo Doe/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'The delivered goods' })).toHaveAttribute(
+      'src',
+      proof.photoUrl,
+    );
+    expect(screen.queryByRole('img', { name: /Signature/ })).not.toBeInTheDocument();
+  });
+
   it('explains an unknown shipment', async () => {
     fakeApi({
       ...fakeAuth(person('customer')).routes,
