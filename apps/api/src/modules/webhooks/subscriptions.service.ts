@@ -97,21 +97,36 @@ export class WebhookSubscriptionsService {
     return toWebhook(row);
   }
 
+  /**
+   * Refuses while an old secret still counts. Otherwise a second click would drop the one
+   * that the receiver is using, and every delivery would fail.
+   */
   async rotateSecret(
     auth: AuthContext,
     id: string,
     { dropOld }: RotateWebhookSecretInput,
   ): Promise<WebhookWithSecret> {
-    const before = await this.find(auth, id);
+    const { secret: oldSecret } = await this.find(auth, id);
+    const oldIsGone = [{ previousSecretUntil: null }, { previousSecretUntil: { lte: new Date() } }];
     const row = await this.prisma.transaction(async (tx) => {
-      const updated = await tx.webhookSubscription.update({
-        where: scopeToTenant(auth, { id }),
+      // Both conditions are part of the update, so of two clicks at once only one counts.
+      const [updated] = await tx.webhookSubscription.updateManyAndReturn({
+        where: scopeToTenant(auth, {
+          id,
+          secret: oldSecret,
+          ...(!dropOld && { OR: oldIsGone }),
+        }),
         data: {
           secret: newSecret(),
-          previousSecret: dropOld ? null : before.secret,
+          previousSecret: dropOld ? null : oldSecret,
           previousSecretUntil: dropOld ? null : new Date(Date.now() + OLD_SECRET_MS),
         },
       });
+      if (!updated) {
+        const message =
+          'The secret was changed less than 24 hours ago, and the one before it still works. Wait, or choose to drop the old one now';
+        throw new ConflictError(message, 'secret_just_changed');
+      }
       await this.record(tx, auth, 'webhook.secret_rotated', updated, { dropOld });
       return updated;
     });

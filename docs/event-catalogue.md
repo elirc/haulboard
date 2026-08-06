@@ -152,8 +152,9 @@ X-Haulboard-Delivery: <delivery id, the same on every retry>
 
 The key is the whole secret, `hbws_` included. Receivers should refuse a `t` that is
 more than five minutes old. After a change of the secret we sign with the old one as well
-for 24 hours, so there are two `v1` and one that fits is enough. For a secret that
-leaked, `dropOld` ends that at once.
+for 24 hours, so there are two `v1` and one that fits is enough. The secret cannot be
+changed again during that time, except with `dropOld`. That is for a secret that leaked, and
+ends the old one at once.
 
 Any 2xx within 5 seconds counts as delivered. Everything else is a failed try, redirects
 included. Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours
