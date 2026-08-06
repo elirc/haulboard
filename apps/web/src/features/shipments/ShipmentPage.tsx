@@ -25,6 +25,7 @@ import {
 import { formatDimensions, formatMoney, formatServiceLevel, formatWeight } from '../../format';
 import { useCurrentUser } from '../../session/session';
 import { CancelDialog, CONTACT_US } from './CancelDialog';
+import { ProofsOfDelivery } from './ProofsOfDelivery';
 import { ShipmentHistory } from './ShipmentHistory';
 import type { FromShipmentList } from './ShipmentsPage';
 import { TrackingLinkDialog } from './TrackingLinkDialog';
@@ -123,6 +124,7 @@ export function ShipmentPage() {
             rowKey={(parcel) => parcel.id}
             empty={<EmptyState title="No parcels" />}
           />
+          <ProofsOfDelivery shipment={shipment} />
         </div>
         <Card title="History">
           <ShipmentHistory entries={shipment.history} />
