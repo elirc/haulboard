@@ -1,4 +1,6 @@
+import { createSocket, type Socket } from 'node:dgram';
 import type { LookupAddress } from 'node:dns';
+import { Resolver } from 'node:dns/promises';
 import type { AppConfig } from '../../config/config';
 import { InvalidInputError } from '../../platform/http/errors';
 import { TargetRefusedError, WebhookTargets } from './webhook-targets';
@@ -41,6 +43,43 @@ describe('WebhookTargets', () => {
     });
   });
 
+  describe('resolve', () => {
+    let nameServer: Socket;
+    beforeAll(async () => {
+      nameServer = createSocket('udp4', (query, from) => {
+        const answer = answerTo(query);
+        if (answer) nameServer.send(answer, from.port, from.address);
+      });
+      await new Promise<void>((resolve) => nameServer.bind(0, '127.0.0.1', resolve));
+    });
+    afterAll(() => new Promise<void>((resolve) => void nameServer.close(() => resolve())));
+
+    const resolve = (hostname: string) => {
+      const targets = new WebhookTargets({ WEBHOOK_TARGETS: 'public' } as AppConfig);
+      const resolver = new Resolver();
+      resolver.setServers([`127.0.0.1:${nameServer.address().port}`]);
+      jest.spyOn(targets, 'newResolver').mockReturnValue(resolver);
+      return targets.resolve(hostname);
+    };
+
+    it('finds a host that only has an IPv4 address', async () => {
+      expect(await resolve('ipv4.customer.example')).toEqual([PUBLIC]);
+    });
+
+    it('gives up on a name server that never answers', async () => {
+      const start = Date.now();
+      expect(await resolve('silent.customer.example')).toEqual([]);
+      expect(Date.now() - start).toBeLessThan(4500);
+    });
+
+    it.each([
+      ['1.1.1.1', 4],
+      ['2606:4700::1111', 6],
+    ])('does not ask for %s, which is an address already', async (address, family) => {
+      expect(await resolve(address)).toEqual([{ address, family }]);
+    });
+  });
+
   describe('lookupFor', () => {
     const lookUp = (targets: WebhookTargets, all: boolean) =>
       new Promise((resolve, reject) => {
@@ -77,3 +116,26 @@ describe('WebhookTargets', () => {
     });
   });
 });
+
+/**
+ * The smallest name server: 1.1.1.1 for the IPv4 address of `ipv4.…`, no answer at all for
+ * `silent.…`, and "there is none" for the rest. The format is in RFC 1035, section 4.
+ */
+function answerTo(query: Buffer): Buffer | null {
+  const HEADER = 12;
+  const endOfName = query.indexOf(0, HEADER);
+  const firstLabel = query.toString('latin1', HEADER + 1, HEADER + 1 + (query[HEADER] ?? 0));
+  if (firstLabel === 'silent') return null;
+
+  const asksForIpv4 = query.readUInt16BE(endOfName + 1) === 1;
+  const found = firstLabel === 'ipv4' && asksForIpv4;
+  const header = Buffer.alloc(HEADER);
+  query.copy(header, 0, 0, 2); // the id of the question
+  header.writeUInt16BE(0x8180, 2); // an answer without an error
+  header.writeUInt16BE(1, 4); // one question
+  header.writeUInt16BE(found ? 1 : 0, 6);
+  const question = query.subarray(HEADER, endOfName + 5);
+  // The name of the question, type A, class IN, valid for 60 seconds, 4 bytes: 1.1.1.1
+  const record = Buffer.from([0xc0, HEADER, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 1, 1, 1]);
+  return Buffer.concat(found ? [header, question, record] : [header, question]);
+}
