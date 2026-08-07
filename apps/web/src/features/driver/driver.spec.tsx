@@ -286,15 +286,26 @@ describe('without a connection', () => {
   it('keeps trying for as long as nobody answers, with the time of the first tap', async () => {
     const page = open(at, [route([stop(1, arrived)])], route([stop(1, finished)]));
     page.problem = () => {
-      if (page.sent.length === 6) page.problem = undefined;
-      throw new TypeError('Failed to fetch');
+      if (page.sent.length <= 10) throw new TypeError('Failed to fetch');
+      // The first answer in a long time is a fault. That is no reason to give up either.
+      page.problem = undefined;
+      return failure(503, 'unavailable', 'Try again in a moment');
     };
     await deliverOffline(page);
     goOnline();
-    await waitFor(() => expect(page.sent).toHaveLength(7));
+    await waitFor(() => expect(page.sent).toHaveLength(12));
     expect(await screen.findByText('Done')).toBeInTheDocument();
     const times = page.sent.map((form) => (form as FormData).get('occurredAt'));
     expect(new Set(times).size).toBe(1);
+  });
+
+  it('gives up on a server that stays broken, and says so', async () => {
+    const page = open(at, [route([stop(1, arrived)])]);
+    page.problem = () => failure(503, 'unavailable', 'Try again in a moment');
+    await deliverOffline(page);
+    goOnline();
+    expect(await screen.findByText(/^Stop 1 was not saved/)).toBeInTheDocument();
+    expect(page.sent).toHaveLength(11);
   });
 
   it('tells the driver on any page when the API refuses it in the end', async () => {

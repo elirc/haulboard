@@ -17,7 +17,7 @@ const PATH = '/api/driver/routes';
 const STEPS = ['driver-steps'];
 /** Two pictures can take a while over a weak connection. */
 const UPLOAD_TIMEOUT_MS = 120_000;
-/** With the longer and longer waits in between, this is about three minutes. */
+/** With the waits in between, a broken server has three to five minutes to come back. */
 const TRIES_AFTER_A_FAULT = 10;
 const SIGN_IN = 'Sign in again to send this';
 
@@ -101,6 +101,7 @@ export function useStep(stop: Stop, name: StepName) {
   const { id: userId } = useCurrentUser();
   const toast = useToast();
   const firstTap = useRef<string>(undefined);
+  const faults = useRef(0);
   const isPageOpen = useRef(false);
   useEffect(() => {
     isPageOpen.current = true;
@@ -112,7 +113,13 @@ export function useStep(stop: Stop, name: StepName) {
   const { mutate, error, isPending, isPaused, failureCount } = useMutation({
     mutationKey: STEPS,
     scope: inOrder(userId),
-    retry: untilAnswered,
+    retry: (_failures, error) => {
+      if (isUnanswered(error)) return true;
+      if (!isFault(error)) return false;
+      // The count of TanStack Query also has the tries that nobody answered.
+      faults.current += 1;
+      return faults.current <= TRIES_AFTER_A_FAULT;
+    },
     mutationFn: async (report: Report) => {
       // Never send the work of one driver in the name of another. It waits for its own.
       if (!isSignedIn(client, userId)) throw new RequestError(SIGN_IN, 401, 'unauthorized');
@@ -146,6 +153,7 @@ export function useStep(stop: Stop, name: StepName) {
   function start(input: StepInput = {}, onDone?: () => void) {
     // It happened at the first tap, even when the third one gets through.
     firstTap.current ??= new Date().toISOString();
+    faults.current = 0;
     const report = { ...input, stopId: stop.id, name, occurredAt: firstTap.current };
     mutate(report, { onSuccess: onDone });
   }
@@ -153,18 +161,15 @@ export function useStep(stop: Stop, name: StepName) {
   return { name, start, error, isPending, isWaiting };
 }
 
-const isUnauthorized = (error: unknown) => error instanceof RequestError && error.status === 401;
+const statusOf = (error: unknown) => (error instanceof RequestError ? error.status : undefined);
+const isUnauthorized = (error: unknown) => statusOf(error) === 401;
+const isFault = (error: unknown) => (statusOf(error) ?? 0) >= 500;
 
 /**
  * Without an answer we go on for as long as it takes. The same after a 401: a session ends
  * after half an hour on the road, and the step goes out when the driver has signed in again.
  */
-function untilAnswered(failures: number, error: unknown): boolean {
-  if (!(error instanceof RequestError)) return false;
-  const { status } = error;
-  if (status === null || status === 401) return true;
-  return status >= 500 && failures < TRIES_AFTER_A_FAULT;
-}
+const isUnanswered = (error: unknown) => statusOf(error) === null || isUnauthorized(error);
 
 async function send({ stopId, name, photo, signature, ...fields }: Report): Promise<DriverRoute> {
   const path = `/api/driver/stops/${stopId}/${name}`;
