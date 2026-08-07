@@ -10,11 +10,11 @@ export const driverSections: Section[] = [
     routes: [
       {
         index: true,
-        lazy: async () => ({ Component: (await import('./TodayPage')).TodayPage }),
+        lazy: async () => ({ Component: (await import('./pages')).TodayPage }),
       },
       {
         path: 'stops/:id',
-        lazy: async () => ({ Component: (await import('./StopPage')).StopPage }),
+        lazy: async () => ({ Component: (await import('./pages')).StopPage }),
       },
     ],
   },
