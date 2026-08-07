@@ -110,9 +110,13 @@ Carriers send webhooks to `/webhooks/carriers/<carrier>`. The code is in
 4. `tracking.event_recorded` tells the shipments module, which decides whether the
    status changes. See [the state machine](../shipment-state-machine.md).
 
+One request can bring many events, as with Kestrel. Each of them stands alone: what we can
+store is stored, and `error` says how many of the others failed and why.
+
 A webhook can be faster than the job that saves the tracking number. So an unknown
 number is tried again for about 20 minutes, and then the receipt is `failed`, with the
-reason in `error`. A body that we cannot read fails at once.
+reason in `error`. A body that we cannot read fails at once, and so does a batch in which
+a scan that we cannot read is the only problem.
 
 To try receipts again, after a bug is fixed for example, set them back. Within five
 minutes a sweep gives them a new job. Events that did get through count once.
