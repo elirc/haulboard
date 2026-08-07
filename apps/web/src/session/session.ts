@@ -51,9 +51,24 @@ export function useSignIn() {
   });
 }
 
+/**
+ * The `scope` for writes that can wait for a connection. The writes of one person go out one
+ * after the other, in the order in which they were made. Signing out is one of them, so it
+ * does not overtake work that is still waiting.
+ */
+export const inOrder = (userId: string) => ({ id: `work of ${userId}` });
+
+/** For work that waits: devices are shared, so somebody else may have signed in by now. */
+export const isSignedIn = (client: QueryClient, userId: string): boolean =>
+  signedInId(client) === userId;
+
+const signedInId = (client: QueryClient) => client.getQueryData<Session>(SESSION_KEY)?.user?.id;
+
 export function useSignOut() {
   const client = useQueryClient();
+  const userId = signedInId(client);
   return useMutation({
+    scope: userId ? inOrder(userId) : undefined,
     mutationFn: () => api.post<void>('/api/auth/logout'),
     onSuccess: () => setSession(client, { user: null, ended: 'signed-out', lastUserId: null }),
   });
