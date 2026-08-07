@@ -42,7 +42,7 @@ export function FailDialog({ stop, step, onDone, onClose }: FailDialogProps) {
       description="The customer reads the reason, and you cannot undo this."
       closeLabel="Back"
       // Without a connection this can take long, so let people out of here.
-      busy={step.isPending && !step.isPaused}
+      busy={step.isPending && !step.isWaiting}
       onClose={onClose}
       action={
         <Button type="submit" form={formId} variant="danger" busy={step.isPending}>

@@ -15,19 +15,15 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        retry: repeat,
+        retry: (failures, error) => failures < RETRIES && mayRecover(error),
       },
       // Writes are not repeated by themselves: the first one may have gone through. Where the
-      // API makes a repeat harmless, as for the steps of a driver, pass `retry: repeat`.
+      // API makes a repeat harmless, as for the steps of a driver, pass a `retry`.
       mutations: { retry: false },
     },
   });
   return client;
 }
-
-/** For `retry`: a few more tries, as long as there is hope. */
-export const repeat = (failures: number, error: unknown): boolean =>
-  failures < RETRIES && mayRecover(error);
 
 /**
  * A lost connection or a server fault may pass, a refusal stays a refusal. A timeout is

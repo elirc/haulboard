@@ -111,8 +111,9 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
   sign in and brings the same person back. What they had typed is lost.
 - Reads are tried again after a lost connection or a 5xx, but not after a timeout.
   Writes never are, unless the API does them only once however often it is asked. Then pass
-  `retry: repeat` to `useMutation` and `repeatable: true` to `api.post`, as in
-  `src/features/driver/driver-day.ts`.
+  a `retry` to `useMutation` and `repeatable: true` to `api.post`, as in
+  `src/features/driver/driver-day.ts`. Give writes that can wait for a connection the
+  `scope` from `inOrder`, so that they go out before the person signs out.
 - Do not poll on warehouse and driver pages. Every request counts as activity, and
   a forgotten device would stay signed in.
 
