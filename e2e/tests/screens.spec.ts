@@ -274,7 +274,7 @@ test('billing staff look at the invoices of everybody', async ({ page }) => {
   await picture(page, 'invoice-billing');
 });
 
-test('a driver delivers, and the customer sees the proof', async ({ page, isMobile }) => {
+test('a driver delivers, and the customer sees the proof', async ({ page, context, isMobile }) => {
   await signIn(page, 'driver@haulboard.example');
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
   await expect(page.getByText('North, morning')).toBeVisible();
@@ -282,6 +282,8 @@ test('a driver delivers, and the customer sees the proof', async ({ page, isMobi
   // Both windows share one route, and a stop is done only once.
   test.skip(!isMobile, 'Drivers work on a phone');
 
+  // The whole delivery happens without a connection, starting with the page of the stop.
+  await context.setOffline(true);
   await page.getByRole('link', { name: 'Go to stop 2' }).click();
   await expect(page.getByRole('link', { name: '312-555-0164' })).toBeVisible();
   await picture(page, 'driver-stop');
@@ -312,7 +314,12 @@ test('a driver delivers, and the customer sees the proof', async ({ page, isMobi
   await picture(page, 'driver-proof');
   const reference = await page.getByText(/shipment SHP-/).innerText();
   await page.getByRole('button', { name: 'Complete delivery' }).click();
-  await expect(page.getByText('Stop 2 is done')).toBeVisible();
+  await page.getByRole('link', { name: 'Go on with your route' }).click();
+  const waiting = page.getByText('Not sent yet', { exact: true });
+  await expect(waiting).toBeVisible();
+  await picture(page, 'driver-waiting');
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden();
   await picture(page, 'driver-stop-done');
 
   await page.getByRole('link', { name: 'Go to stop 3' }).click();
