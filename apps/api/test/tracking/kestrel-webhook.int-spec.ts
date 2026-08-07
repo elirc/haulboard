@@ -184,6 +184,24 @@ describe('Kestrel webhooks', () => {
     expect(t.jobs.failed.at(-1)).toMatchObject({ queue: 'inbound-webhooks', attempt: 1 });
   });
 
+  it('are tried again when a parcel is unknown, also with a scan that we cannot read', async () => {
+    const number = unique('KC-');
+    const { ts: _left, ...withoutTime } = scan(number, 'HUB');
+    const { batch } = await postBatch(withoutTime, scan(number, 'COL'));
+    await t.settle({ allowFailures: true });
+    const [receipt] = await receiptsWith(batch);
+    expect(receipt?.error).toMatch(/^2 of 2 events failed: No leg has .*; scan 1: /s);
+    expect(t.jobs.failed.at(-1)).toMatchObject({ queue: 'inbound-webhooks', attempt: 10 });
+  });
+
+  it('name only the first problems of a batch that we cannot read at all', async () => {
+    const { batch } = await postBatch(...Array.from({ length: 8 }, () => ({ code: 'COL' })));
+    await t.settle({ allowFailures: true });
+    const [receipt] = await receiptsWith(batch);
+    expect(receipt?.error).toMatch(/^8 of 8 events failed: scan 1: .*scan 5: .*; and 3 more$/s);
+    expect(receipt?.error).not.toContain('scan 6');
+  });
+
   it('keep a body that is not a batch, and do not try it again', async () => {
     const body = JSON.stringify({ hello: unique('') });
     await post(body).expect(202);

@@ -29,6 +29,9 @@ const BACKOFF_MS = 2_000;
 const FORGOTTEN_AFTER_MS = 30 * 60 * 1000;
 const SWEEP_LIMIT = 500;
 
+/** When a carrier changes a field, every event of a batch can fail, each with its own text. */
+const MAX_REASONS = 5;
+
 export interface AcceptedWebhook {
   carrierId: string;
   headers: Prisma.InputJsonObject;
@@ -100,6 +103,7 @@ export class InboundWebhooksService implements JobProcessor, OnModuleInit {
    * An event that fails does not hold up the others. When there was one, the job tries the
    * whole receipt again, and the events that are stored already count once. What we cannot
    * read today, we cannot read in a minute either, so that alone is not worth another try.
+   * With both in one receipt, the job does try again.
    */
   private async process({ carrierId, body, receivedAt }: InboundWebhookReceipt): Promise<void> {
     const { events, unreadable } = this.read(carrierId, body);
@@ -154,8 +158,10 @@ export class InboundWebhooksService implements JobProcessor, OnModuleInit {
 
 function summarize(problems: string[], total: number): string {
   // Several events of one parcel often fail for the same reason.
-  const reasons = [...new Set(problems)].join('; ');
-  return total === 1 ? reasons : `${problems.length} of ${total} events failed: ${reasons}`;
+  const reasons = [...new Set(problems)];
+  const more = reasons.length - MAX_REASONS;
+  const text = reasons.slice(0, MAX_REASONS).join('; ') + (more > 0 ? `; and ${more} more` : '');
+  return total === 1 ? text : `${problems.length} of ${total} events failed: ${text}`;
 }
 
 function messageOf(error: unknown): string {
