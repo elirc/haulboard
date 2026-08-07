@@ -1,8 +1,8 @@
 import type { DriverRoute, DriverStop } from '@haulboard/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { failure, fakeApi, fakeAuth, person } from '../../../test/fake-api';
-import { renderApp } from '../../../test/render-app';
+import { failure, fakeApi, fakeAuth, person, unauthorized } from '../../../test/fake-api';
+import { renderApp, signIn } from '../../../test/render-app';
 import { fitWithin } from './photo';
 import { driverSections as sections } from './sections';
 
@@ -47,6 +47,7 @@ const arrived = { status: 'arrived', arrivedAt: '2026-07-28T14:00:00.000Z' } as 
 
 /** The driver's day behind the pages. Every step answers with `next`, or fails with `problem`. */
 function open(path: string, first: DriverRoute[], next?: DriverRoute) {
+  const session = fakeAuth(person('driver', 'Devon Driver'));
   const state = {
     routes: first,
     problem: undefined as (() => ReturnType<typeof failure>) | undefined,
@@ -55,20 +56,23 @@ function open(path: string, first: DriverRoute[], next?: DriverRoute) {
   };
   const step = ({ body }: { body: unknown }) => {
     state.sent.push(body);
+    if (!session.user) return unauthorized();
     if (state.problem) return state.problem();
     state.routes = next ? [next] : [];
     return { body: next };
   };
   const calls = fakeApi({
-    ...fakeAuth(person('driver', 'Devon Driver')).routes,
+    ...session.routes,
     'GET /api/driver/routes': () => ({ body: { routes: state.routes } }),
     'POST /api/driver/stops/stop-1/arrive': step,
     'POST /api/driver/stops/stop-1/complete': step,
     'POST /api/driver/stops/stop-1/fail': step,
   });
-  return Object.assign(state, { calls, user: renderApp({ path, sections }).user });
+  return Object.assign(state, { session, calls, user: renderApp({ path, sections }).user });
 }
 
+const goOffline = () => fireEvent(window, new Event('offline'));
+const goOnline = () => fireEvent(window, new Event('online'));
 const button = (name: string) => screen.findByRole('button', { name });
 const photo = new File(['a photo'], 'IMG_0001.JPG', { type: 'image/jpeg' });
 
@@ -134,7 +138,7 @@ describe('a stop', () => {
 
     await page.user.click(await button('I have arrived'));
     expect(await screen.findByLabelText('Photo')).toBeInTheDocument();
-    expect(page.sent).toEqual([{ occurredAt: expect.any(String) as string }]);
+    await waitFor(() => expect(page.sent).toEqual([{ occurredAt: expect.any(String) as string }]));
   });
 
   it('completes a delivery with a name and a photo, and goes back to the list', async () => {
@@ -163,23 +167,13 @@ describe('a stop', () => {
     expect(page.sent).toEqual([]);
   });
 
-  it('tries again after a lost connection, with the same time and nothing to type again', async () => {
-    const page = open(at, [route([stop(1, arrived)])], route([stop(1, finished)]));
-    page.problem = () => {
-      throw new TypeError('Failed to fetch');
-    };
+  it('keeps what was typed when something is wrong with it', async () => {
+    const page = open(at, [route([stop(1, arrived)])]);
+    page.problem = () => failure(422, 'invalid_input', 'Some fields are not valid');
     await fillIn(page.user);
     await page.user.click(await button('Complete delivery'));
-    expect(await screen.findByText(/^Could not reach the server/)).toBeInTheDocument();
-    expect(page.sent).toHaveLength(3);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByLabelText('Who takes the goods?')).toHaveValue(' Jo Doe ');
-
-    page.problem = undefined;
-    await page.user.click(await button('Complete delivery'));
-    expect(await screen.findByText('Stop 1 is done')).toBeInTheDocument();
-    const times = page.sent.map((form) => (form as FormData).get('occurredAt'));
-    expect(times).toHaveLength(4);
-    expect(new Set(times).size).toBe(1);
   });
 
   it('shows what the API refuses, and what the stop looks like by now', async () => {
@@ -193,19 +187,6 @@ describe('a stop', () => {
     expect(await screen.findByRole('heading', { name: 'Not done' })).toBeInTheDocument();
     expect(screen.getByText('Closed')).toBeInTheDocument();
     // A refusal is not repeated.
-    expect(page.sent).toHaveLength(1);
-  });
-
-  it('waits while the phone is offline, and then sends it by itself', async () => {
-    const page = open(at, [route([stop(1)])], route([stop(1, arrived)]));
-    const arrive = await button('I have arrived');
-    fireEvent(window, new Event('offline'));
-    await page.user.click(arrive);
-    expect(await screen.findByText(/^No connection/)).toBeInTheDocument();
-    expect(page.sent).toEqual([]);
-
-    fireEvent(window, new Event('online'));
-    expect(await screen.findByLabelText('Photo')).toBeInTheDocument();
     expect(page.sent).toHaveLength(1);
   });
 
@@ -256,6 +237,94 @@ describe('a stop', () => {
   it('explains a stop that is not there any more', async () => {
     open('/route/stops/stop-9', [route([stop(1)])]);
     expect(await screen.findByText('This stop is not on your route')).toBeInTheDocument();
+  });
+});
+
+describe('without a connection', () => {
+  const at = '/route/stops/stop-1';
+  afterEach(goOnline);
+
+  /** Completes the delivery at stop 1 without a connection, and goes back to the list. */
+  async function deliverOffline({ user }: { user: UserEvent }) {
+    await user.type(await screen.findByLabelText('Who takes the goods?'), 'Jo Doe');
+    await user.upload(screen.getByLabelText('Photo'), photo);
+    goOffline();
+    await user.click(await button('Complete delivery'));
+    await user.click(await screen.findByRole('link', { name: 'Go on with your route' }));
+    await screen.findByRole('heading', { name: 'Today' });
+  }
+
+  it('lets the driver work on, and sends everything in order afterwards', async () => {
+    const page = open(
+      at,
+      [route([stop(1), stop(2)])],
+      route([stop(1, { ...finished, recipientName: 'Jo Doe' }), stop(2)]),
+    );
+    const arrive = await button('I have arrived');
+    goOffline();
+    await page.user.click(arrive);
+    expect(await screen.findByText(/^Not sent yet, because/)).toBeInTheDocument();
+    await deliverOffline(page);
+
+    expect(screen.getByRole('link', { name: 'Go to stop 2' })).toBeInTheDocument();
+    const [first] = screen.getAllByRole('listitem');
+    expect(first).toHaveTextContent('Not sent yet');
+    await page.user.click(screen.getByRole('link', { name: /Shop 1/ }));
+    expect(await screen.findByText('Taken by Jo Doe')).toBeInTheDocument();
+    await page.user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(page.sent).toEqual([]);
+
+    goOnline();
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(page.calls.filter((call) => call.startsWith('POST'))).toEqual([
+      'POST /api/driver/stops/stop-1/arrive',
+      'POST /api/driver/stops/stop-1/complete',
+      'POST /api/auth/logout',
+    ]);
+  });
+
+  it('keeps trying for as long as nobody answers, with the time of the first tap', async () => {
+    const page = open(at, [route([stop(1, arrived)])], route([stop(1, finished)]));
+    page.problem = () => {
+      if (page.sent.length === 6) page.problem = undefined;
+      throw new TypeError('Failed to fetch');
+    };
+    await deliverOffline(page);
+    goOnline();
+    await waitFor(() => expect(page.sent).toHaveLength(7));
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    const times = page.sent.map((form) => (form as FormData).get('occurredAt'));
+    expect(new Set(times).size).toBe(1);
+  });
+
+  it('tells the driver on any page when the API refuses it in the end', async () => {
+    const page = open(at, [route([stop(1, arrived), stop(2)])]);
+    page.problem = () => failure(409, 'stop_failed', 'This stop is closed already');
+    await deliverOffline(page);
+    goOnline();
+    expect(
+      await screen.findByText('Stop 1 was not saved. This stop is closed already'),
+    ).toBeInTheDocument();
+    expect(page.sent).toHaveLength(1);
+    expect(await screen.findByRole('link', { name: 'Go to stop 1' })).toBeInTheDocument();
+  });
+
+  it('waits for the same driver after the session ended, and not for the next one', async () => {
+    const page = open(at, [route([stop(1, arrived)])], route([stop(1, finished)]));
+    await deliverOffline(page);
+    const devon = page.session.user;
+    page.session.user = null;
+    page.session.signsInAs = person('driver', 'Sam Driver');
+    goOnline();
+    await signIn(page.user);
+    expect(await screen.findByText('Sam Driver')).toBeInTheDocument();
+    await page.user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(page.sent).toHaveLength(1);
+
+    page.session.signsInAs = devon;
+    await signIn(page.user);
+    await waitFor(() => expect(page.sent).toHaveLength(2));
+    expect(await screen.findByText('Done')).toBeInTheDocument();
   });
 });
 

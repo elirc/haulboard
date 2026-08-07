@@ -1,4 +1,3 @@
-import type { DriverRoute, DriverStop } from '@haulboard/contracts';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import {
@@ -15,30 +14,30 @@ import {
   useToast,
 } from '../../components';
 import { CompleteForm } from './CompleteForm';
-import { useDriverDay, useStep, type Step } from './driver-day';
+import { useDriverDay, useStep, type Route, type Step, type Stop } from './driver-day';
 import { FailDialog } from './FailDialog';
-import { StepNote } from './StepNote';
+import { StepNote, WaitingNote } from './StepNote';
 import { badgeOf, isDone, parcelsOf, whyWait } from './stop-words';
 import styles from './StopPage.module.css';
 
 const TODAY = { to: '/route', label: 'Today' };
 
 interface StopProps {
-  route: DriverRoute;
-  stop: DriverStop;
+  route: Route;
+  stop: Stop;
 }
 
 export function StopPage() {
   const { id } = useParams();
-  const { data, isPending, error, refetch } = useDriverDay();
-  const route = data?.routes.find(({ stops }) => stops.some((stop) => stop.id === id));
+  const { routes, isPending, error, refetch } = useDriverDay();
+  const route = routes?.find(({ stops }) => stops.some((stop) => stop.id === id));
   const stop = route?.stops.find((one) => one.id === id);
   // The key gives every stop a page of its own, with nothing left from the one before.
-  if (route && stop) return <Stop key={stop.id} route={route} stop={stop} />;
+  if (route && stop) return <StopView key={stop.id} route={route} stop={stop} />;
   return (
     <>
       <PageHeader title="Stop" back={TODAY} />
-      {data ? (
+      {routes ? (
         <EmptyState
           title="This stop is not on your route"
           action={<ButtonLink to="/route">Go to Today</ButtonLink>}
@@ -52,7 +51,7 @@ export function StopPage() {
   );
 }
 
-function Stop({ route, stop }: StopProps) {
+function StopView({ route, stop }: StopProps) {
   const isPickup = stop.kind === 'pickup';
   const { text, tone } = badgeOf(stop);
   // Here and not in Work, which goes away as soon as the stop is done.
@@ -61,6 +60,8 @@ function Stop({ route, stop }: StopProps) {
     complete: useStep(stop, 'complete'),
     fail: useStep(stop, 'fail'),
   };
+  // Keep the form until we know how it went, so that nothing is lost after an error.
+  const isBusyHere = steps.complete.isPending || steps.fail.isPending;
   const navigate = useNavigate();
   const toast = useToast();
   function leave(message: string) {
@@ -81,7 +82,7 @@ function Stop({ route, stop }: StopProps) {
           </p>
         </div>
       </Card>
-      {isDone(stop) ? (
+      {isDone(stop) && !isBusyHere ? (
         <Result stop={stop} />
       ) : (
         <Work route={route} stop={stop} steps={steps} leave={leave} />
@@ -90,7 +91,7 @@ function Stop({ route, stop }: StopProps) {
   );
 }
 
-function Result({ stop }: { stop: DriverStop }) {
+function Result({ stop }: { stop: Stop }) {
   return (
     <Card title={stop.status === 'failed' ? 'Not done' : 'Done'}>
       {stop.failureReason && <p>{stop.failureReason}</p>}
@@ -98,6 +99,7 @@ function Result({ stop }: { stop: DriverStop }) {
       <p>
         <DateTime value={stop.finishedAt} />
       </p>
+      {stop.isWaiting && <WaitingNote />}
     </Card>
   );
 }
@@ -133,19 +135,21 @@ function Work({ route, stop, steps: { arrive, complete, fail }, leave }: WorkPro
     );
   }
 
+  // It waits, and the driver closed the dialog.
+  if (fail.isPending && !failing) return <Result stop={stop} />;
+
   const done = () => leave(`Stop ${stop.position} is done`);
   return (
     <>
       {stop.cancelled && (
         <p>This shipment was cancelled. Ask your dispatcher what to do with the goods.</p>
       )}
+      {/* One note is enough, and the later step has it. */}
+      {!complete.isPending && !fail.isPending && <StepNote step={arrive} />}
       {stop.status === 'planned' ? (
-        <div className={styles.form}>
-          <StepNote step={arrive} />
-          <Button variant="primary" busy={arrive.isPending} onClick={() => arrive.start()}>
-            I have arrived
-          </Button>
-        </div>
+        <Button variant="primary" onClick={() => arrive.start()}>
+          I have arrived
+        </Button>
       ) : isPickup ? (
         <div className={styles.form}>
           <StepNote step={complete} />

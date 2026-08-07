@@ -1,4 +1,3 @@
-import type { DriverRoute } from '@haulboard/contracts';
 import { Link } from 'react-router';
 import {
   Badge,
@@ -12,30 +11,32 @@ import {
 } from '../../components';
 import { formatDay } from '../../format';
 import { useCurrentUser } from '../../session/session';
-import { useDriverDay } from './driver-day';
+import { useDriverDay, type Route } from './driver-day';
+import { WaitingNote } from './StepNote';
 import { badgeOf, isDone, parcelsOf } from './stop-words';
 import styles from './TodayPage.module.css';
 
 export function TodayPage() {
   const { name } = useCurrentUser();
-  const { data, isPending, isFetching, error, refetch } = useDriverDay();
+  const { routes, isPending, isFetching, error, refetch } = useDriverDay();
   return (
     <>
       {/* Phones are shared, so show whose route this is. */}
       <PageHeader title="Today">{name}</PageHeader>
-      {data ? (
-        data.routes.map((route) => <RouteCard key={route.id} route={route} />)
+      {routes?.some(({ stops }) => stops.some(({ isWaiting }) => isWaiting)) && <WaitingNote />}
+      {routes ? (
+        routes.map((route) => <RouteCard key={route.id} route={route} />)
       ) : isPending ? (
         <Loading />
       ) : (
         <ErrorState error={error} onRetry={() => refetch()} />
       )}
-      {data?.routes.length === 0 && (
+      {routes?.length === 0 && (
         <EmptyState title="No route for you today">
           Your dispatcher plans the routes. Look again when yours is ready.
         </EmptyState>
       )}
-      {data?.routes.every(({ status }) => status !== 'started') && (
+      {routes?.every(({ status }) => status !== 'started') && (
         <Button busy={isFetching} onClick={() => void refetch()}>
           Look again
         </Button>
@@ -50,7 +51,7 @@ const ROUTE_BADGES = {
   finished: <Badge tone="good">Finished</Badge>,
 };
 
-function RouteCard({ route }: { route: DriverRoute }) {
+function RouteCard({ route }: { route: Route }) {
   const { name, day, vehicle, warehouse, status, stops } = route;
   const next = status === 'started' ? stops.find((stop) => !isDone(stop)) : undefined;
   return (
