@@ -3,8 +3,9 @@ import type { Invoice, Prisma } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 
-/** `status` is `issued` to begin with. */
-export type NewInvoice = Omit<Invoice, 'id' | 'status'>;
+type PaidPart = 'status' | 'paidCents' | 'pendingCents' | 'paidAt';
+/** `status` is `issued` to begin with, and nothing is paid. */
+export type NewInvoice = Omit<Invoice, 'id' | PaidPart>;
 
 const lineFields = {
   id: true,
@@ -144,6 +145,17 @@ export class InvoicesRepository {
       throw new Error(`Only ${taken} of ${chargeIds.length} charges were free to invoice`);
     }
     return row;
+  }
+
+  /** Everybody else who changes this invoice waits until the transaction ends. */
+  async lock(id: string, tx: Tx): Promise<Invoice> {
+    await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+    return tx.invoice.findUniqueOrThrow({ where: { id } });
+  }
+
+  /** Read the old amounts with `lock` in the same transaction. */
+  async savePaid(id: string, paid: Partial<Pick<Invoice, PaidPart>>, tx: Tx): Promise<void> {
+    await tx.invoice.update({ where: { id }, data: paid });
   }
 
   async markOverdue(today: Date): Promise<number> {

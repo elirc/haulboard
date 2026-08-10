@@ -88,11 +88,14 @@ enum InvoiceStatus {
   issued
   /// The due date has passed.
   overdue
+  /// All of it. An invoice that is paid in part stays `issued` or `overdue`.
+  paid
 
   @@map("invoice_status")
 }
 
-/// Its lines are the charges that point to it. After it is issued, only `status` changes.
+/// Its lines are the charges that point to it. After it is issued, only `status`
+/// and what is paid change.
 model Invoice {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// INV-2026-000123, without gaps. See `InvoiceCounter`.
@@ -104,15 +107,21 @@ model Invoice {
   currency     String        @db.Char(3)
   /// Always above zero. Credits wait until there is something to take them off.
   totalCents   Int           @map("total_cents")
+  paidCents    Int           @default(0) @map("paid_cents")
+  /// In payments that are under way. Together with `paid_cents` never more than the total.
+  pendingCents Int           @default(0) @map("pending_cents")
   status       InvoiceStatus @default(issued)
   /// It took every charge from before this moment that was not on an invoice yet.
   periodEnd    DateTime      @map("period_end") @db.Timestamptz(3)
   issuedAt     DateTime      @map("issued_at") @db.Timestamptz(3)
   /// The last day to pay, in UTC.
   dueDate      DateTime      @map("due_date") @db.Date
+  /// When the last part was paid.
+  paidAt       DateTime?     @map("paid_at") @db.Timestamptz(3)
 
-  customer Customer @relation(fields: [customerId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
   charges  Charge[]
+  payments Payment[]
 
   // Only for the foreign key of `charges`.
   @@unique([id, customerId, currency])
@@ -128,4 +137,44 @@ model InvoiceCounter {
   lastNumber Int @map("last_number")
 
   @@map("invoice_counters")
+}
+
+enum PaymentStatus {
+  /// The provider has not answered yet. We may not know whether the money was taken.
+  pending
+  succeeded
+  /// The provider said no. Nothing was taken.
+  failed
+
+  @@map("payment_status")
+}
+
+/// One try of a customer to pay an invoice, or a part of it, in the currency of the
+/// invoice. The `payments` job sends it to the provider and saves the answer.
+model Payment {
+  /// Also what the provider knows it by, on every try.
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId      String        @map("invoice_id") @db.Uuid
+  amountCents    Int           @map("amount_cents")
+  status         PaymentStatus @default(pending)
+  /// Chosen by the browser. The same key again is the same payment.
+  idempotencyKey String        @map("idempotency_key")
+  /// Stands for a card at the provider. We never see the card, and erase this at the end.
+  cardToken      String?       @map("card_token")
+  /// The provider's own id, for questions to them.
+  providerId     String?       @map("provider_id")
+  /// Why the provider said no. The customer reads this.
+  failureReason  String?       @map("failure_reason")
+  attempts       Int           @default(0)
+  /// While a worker is busy with it: when somebody else may take over.
+  nextTryAt      DateTime      @map("next_try_at") @db.Timestamptz(3)
+  /// Why the last try got no answer.
+  lastError      String?       @map("last_error")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, idempotencyKey])
+  @@map("payments")
 }

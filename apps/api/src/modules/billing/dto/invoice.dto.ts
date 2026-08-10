@@ -12,9 +12,12 @@ export class InvoiceDto implements InvoiceView {
   status!: InvoiceStatus;
   currency!: string;
   totalCents!: number;
+  paidCents!: number;
+  pendingCents!: number;
   periodEnd!: string;
   issuedAt!: string;
   dueDate!: string;
+  paidAt!: string | null;
 
   static fromRow(row: Invoice): InvoiceDto {
     const dto = new InvoiceDto();
@@ -25,9 +28,12 @@ export class InvoiceDto implements InvoiceView {
     dto.status = row.status;
     dto.currency = row.currency;
     dto.totalCents = row.totalCents;
+    dto.paidCents = row.paidCents;
+    dto.pendingCents = row.pendingCents;
     dto.periodEnd = row.periodEnd.toISOString();
     dto.issuedAt = row.issuedAt.toISOString();
     dto.dueDate = formatDay(row.dueDate);
+    dto.paidAt = row.paidAt?.toISOString() ?? null;
     return dto;
   }
 }
