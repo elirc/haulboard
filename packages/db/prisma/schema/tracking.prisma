@@ -35,6 +35,16 @@ model TrackingLink {
   @@map("tracking_links")
 }
 
+/// When we last asked a carrier without webhooks about a leg, and saved the answer.
+model TrackingPoll {
+  legId    String   @id @map("leg_id") @db.Uuid
+  polledAt DateTime @map("polled_at") @db.Timestamptz(3)
+
+  leg ShipmentLeg @relation(fields: [legId], references: [id])
+
+  @@map("tracking_polls")
+}
+
 enum WebhookReceiptStatus {
   pending
   processed
