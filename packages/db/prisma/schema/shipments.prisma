@@ -137,9 +137,12 @@ model ShipmentLeg {
   carrier  Carrier       @relation(fields: [carrierId], references: [id])
   label    CarrierLabel?
   stops    RouteStop[]
+  poll     TrackingPoll?
 
   @@unique([shipmentId, sequence])
   @@unique([carrierId, trackingNumber])
+  /// Finds the legs that are on their way with a carrier that we have to ask.
+  @@index([carrierId, status, statusOccurredAt])
   @@map("shipment_legs")
 }
 
