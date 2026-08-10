@@ -31,10 +31,14 @@ model Quote {
   expiresAt    DateTime     @map("expires_at") @db.Timestamptz(3)
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById  String?      @map("created_by_id") @db.Uuid
+  /// The shipment that this quote is for, when that one came first. Booking takes it.
+  forShipmentId String?     @map("for_shipment_id") @db.Uuid
 
-  customer Customer      @relation(fields: [customerId], references: [id])
-  options  QuoteOption[]
-  shipment Shipment?
+  customer    Customer      @relation(fields: [customerId], references: [id])
+  options     QuoteOption[]
+  /// Once the quote is booked
+  shipment    Shipment?     @relation("BookedQuote")
+  forShipment Shipment?     @relation("QuotesForShipment", fields: [forShipmentId], references: [id])
 
   @@index([customerId, createdAt(sort: Desc)])
   @@map("quotes")
@@ -93,7 +97,8 @@ model Shipment {
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer       Customer                @relation(fields: [customerId], references: [id])
-  quote          Quote?                  @relation(fields: [quoteId], references: [id])
+  quote          Quote?                  @relation("BookedQuote", fields: [quoteId], references: [id])
+  quotesAskedFor Quote[]                 @relation("QuotesForShipment")
   legs           ShipmentLeg[]
   parcels        Parcel[]
   history        ShipmentStatusHistory[]
