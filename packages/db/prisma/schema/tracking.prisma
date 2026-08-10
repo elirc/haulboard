@@ -21,6 +21,20 @@ model TrackingEvent {
   @@map("tracking_events")
 }
 
+/// Lets anybody who has the token follow one shipment, at city level. Turning it off
+/// deletes it, and the audit log says who did.
+model TrackingLink {
+  shipmentId String   @id @map("shipment_id") @db.Uuid
+  /// 128 random bits. Kept readable, because people come back for the link. It opens less
+  /// than the row of the shipment does.
+  token      String   @unique
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@map("tracking_links")
+}
+
 enum WebhookReceiptStatus {
   pending
   processed

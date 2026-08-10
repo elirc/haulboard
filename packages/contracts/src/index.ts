@@ -18,6 +18,7 @@ export * from './quotes';
 export * from './receiving';
 export * from './shipment-status';
 export * from './shipments';
+export * from './tracking';
 export * from './users';
 export * from './warehouses';
 export * from './webhooks';
