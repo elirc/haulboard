@@ -105,6 +105,7 @@ model Shipment {
   trackingEvents TrackingEvent[]
   charges        Charge[]
   packages       Package[]
+  trackingLink   TrackingLink?
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
