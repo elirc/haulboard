@@ -157,3 +157,26 @@ export interface WebhookDelivery {
   createdAt: string;
   deliveredAt: string | null;
 }
+
+export const listDeadLettersQuerySchema = pageQuerySchema.extend({
+  customerId: z.uuid().optional(),
+  webhookId: z.uuid().optional(),
+});
+export type ListDeadLettersQuery = z.infer<typeof listDeadLettersQuerySchema>;
+
+/** A delivery that used up its tries. For staff, who can send it again. */
+export interface WebhookDeadLetter {
+  /** The id of the delivery. It stays the same when the delivery is sent again. */
+  id: string;
+  webhookId: string;
+  customerId: string;
+  eventId: string;
+  eventType: WebhookEventType;
+  attempts: number;
+  responseStatus: number | null;
+  responseBody: string | null;
+  lastError: string;
+  body: string;
+  /** When the last try failed. */
+  failedAt: string;
+}
