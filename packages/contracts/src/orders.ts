@@ -7,9 +7,17 @@ import type { BinRef, SkuRef, WarehouseRef } from './warehouses';
 
 /**
  * `new` until stock is reserved for it, `allocated` when every unit has a bin, `picking`
- * from the first task that somebody takes, `picked` when no task is left.
+ * from the first task that somebody takes, `picked` when no task is left, `packed` when it
+ * is in packages and has a shipment. `cancelled` when not one unit could be found.
  */
-export const ORDER_STATUSES = ['new', 'allocated', 'picking', 'picked'] as const;
+export const ORDER_STATUSES = [
+  'new',
+  'allocated',
+  'picking',
+  'picked',
+  'packed',
+  'cancelled',
+] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const PICK_STATUSES = ['open', 'claimed', 'done'] as const;
