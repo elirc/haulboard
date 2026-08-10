@@ -99,6 +99,7 @@ model Shipment {
   history        ShipmentStatusHistory[]
   trackingEvents TrackingEvent[]
   charges        Charge[]
+  packages       Package[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])

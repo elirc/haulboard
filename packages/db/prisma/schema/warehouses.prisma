@@ -31,6 +31,8 @@ enum OrderStatus {
   allocated
   picking
   picked
+  packed
+  cancelled
 
   @@map("order_status")
 }
@@ -94,6 +96,7 @@ model Sku {
   movements    StockMovement[]
   receiptLines InboundReceiptLine[]
   orderLines   OrderLine[]
+  packageLines PackageLine[]
 
   @@unique([customerId, code])
   // Target of the foreign keys below, so stock cannot name another customer than its SKU.
@@ -210,6 +213,8 @@ model Order {
   serviceLevel ServiceLevel @default(standard) @map("service_level")
   allocatedAt  DateTime?    @map("allocated_at") @db.Timestamptz(3)
   pickedAt     DateTime?    @map("picked_at") @db.Timestamptz(3)
+  packedAt     DateTime?    @map("packed_at") @db.Timestamptz(3)
+  cancelledAt  DateTime?    @map("cancelled_at") @db.Timestamptz(3)
   createdById  String?      @map("created_by_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -217,8 +222,9 @@ model Order {
   customer  Customer    @relation(fields: [customerId], references: [id])
   warehouse Warehouse   @relation(fields: [warehouseId], references: [id])
   lines     OrderLine[]
+  packages  Package[]
 
-  // Target of the foreign key of the lines.
+  // Target of the foreign keys of the lines and the packages.
   @@unique([id, customerId])
   @@index([customerId, createdAt(sort: Desc)])
   @@index([warehouseId, status, createdAt(sort: Desc)])
@@ -268,4 +274,43 @@ model PickTask {
   @@unique([orderId, skuId, binId])
   @@index([status, binId])
   @@map("pick_tasks")
+}
+
+/// One box of an order. Each is a parcel of the shipment.
+model Package {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  /// Changes only when the shipment was cancelled and the order got a new one.
+  shipmentId  String   @map("shipment_id") @db.Uuid
+  /// 1, 2, 3 within the order.
+  number      Int
+  weightGrams Int      @map("weight_grams")
+  lengthMm    Int      @map("length_mm")
+  widthMm     Int      @map("width_mm")
+  heightMm    Int      @map("height_mm")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order    Order         @relation(fields: [orderId, customerId], references: [id, customerId])
+  shipment Shipment      @relation(fields: [shipmentId], references: [id])
+  lines    PackageLine[]
+
+  @@unique([orderId, number])
+  // Target of the foreign key of the lines.
+  @@unique([id, customerId])
+  @@index([shipmentId])
+  @@map("packages")
+}
+
+model PackageLine {
+  packageId  String @map("package_id") @db.Uuid
+  skuId      String @map("sku_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  quantity   Int
+
+  package Package @relation(fields: [packageId, customerId], references: [id, customerId])
+  sku     Sku     @relation(fields: [skuId, customerId], references: [id, customerId])
+
+  @@id([packageId, skuId])
+  @@map("package_lines")
 }
