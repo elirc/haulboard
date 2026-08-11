@@ -1,5 +1,6 @@
 import type { Address, CustomerRef, ShipmentStatus } from '@haulboard/contracts';
 import { Injectable } from '@nestjs/common';
+import { DAY_MS } from '../../platform/housekeeping/housekeeping';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { addressOf } from './shipment-views';
 
@@ -21,6 +22,24 @@ export interface LegRef {
   customer: CustomerRef;
 }
 
+export interface LegUnderWay extends LegOfParcel {
+  trackingNumber: string;
+}
+
+const ON_THE_WAY: ShipmentStatus[] = [
+  'booked',
+  'picked_up',
+  'in_transit',
+  'out_for_delivery',
+  'exception',
+];
+
+/** Nothing new for so long means that nothing more will come. */
+const SILENT_MS = 60 * DAY_MS;
+
+/** Scans that a driver made without a connection can come after the delivery. */
+const AFTER_DELIVERY_MS = 2 * DAY_MS;
+
 /** Finds legs for other modules, so that they do not read our tables. */
 @Injectable()
 export class LegDirectoryService {
@@ -40,6 +59,30 @@ export class LegDirectoryService {
     });
     if (!leg) return null;
     return { legId: leg.id, shipmentId: leg.shipmentId, customerId: leg.shipment.customerId };
+  }
+
+  /** The legs of a carrier that can still have news, across all accounts. */
+  async findUnderWay(carrierId: string): Promise<LegUnderWay[]> {
+    const after = (ageMs: number) => ({ gt: new Date(Date.now() - ageMs) });
+    const legs = await this.prisma.client.shipmentLeg.findMany({
+      where: {
+        carrierId,
+        trackingNumber: { not: null },
+        OR: [
+          { status: { in: ON_THE_WAY }, statusOccurredAt: after(SILENT_MS) },
+          { status: 'delivered', statusOccurredAt: after(AFTER_DELIVERY_MS) },
+        ],
+      },
+      select: {
+        id: true,
+        shipmentId: true,
+        trackingNumber: true,
+        shipment: { select: { customerId: true } },
+      },
+    });
+    return legs.flatMap(({ id, shipmentId, trackingNumber, shipment: { customerId } }) =>
+      trackingNumber ? [{ legId: id, shipmentId, customerId, trackingNumber }] : [],
+    );
   }
 
   /**
