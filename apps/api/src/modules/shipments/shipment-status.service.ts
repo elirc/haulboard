@@ -6,7 +6,7 @@ import {
   type ShipmentStatus,
   type StatusSource,
 } from '@haulboard/contracts';
-import type { Prisma, Shipment } from '@haulboard/db';
+import type { Prisma, Shipment, ShipmentLeg } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../platform/audit/audit.service';
 import { seesAllAccounts, type Caller, type SystemContext } from '../../platform/auth/auth-context';
@@ -43,6 +43,8 @@ export interface NewLeg {
   destination: Address;
 }
 
+type ReportOnLeg = LegReport & { legId: string; reason?: string | null };
+
 interface Change {
   to: ShipmentStatus;
   occurredAt: Date;
@@ -60,6 +62,8 @@ interface Change {
  *   the decision is not possible.
  * - `recordLegStatus()` is for reports: carrier events, stops, labels. Late, repeated
  *   and impossible reports are normal, so it ignores them and says so.
+ * - `setLegStatus()` is for a carrier that we ask, and that answers in batches. It takes the
+ *   status as the caller gives it.
  * - `replaceLegs()` changes who moves the shipment, and leaves its status alone.
  * - `assertCanLeave()` changes nothing. It is the check before goods leave a warehouse.
  *
@@ -239,17 +243,9 @@ export class ShipmentStatusService {
   async recordLegStatus(
     tx: Tx,
     caller: SystemContext,
-    report: LegReport & { legId: string; reason?: string | null },
+    report: ReportOnLeg,
   ): Promise<{ decision: LegDecision; shipmentStatus: ShipmentStatus }> {
-    const found = await tx.shipmentLeg.findUnique({
-      where: { id: report.legId },
-      select: { shipmentId: true },
-    });
-    if (!found) throw new NotFoundError('Shipment leg');
-
-    const shipment = await this.lock(tx, caller, found.shipmentId);
-    const leg = shipment.legs.find(({ id }) => id === report.legId);
-    if (!leg) throw new NotFoundError('Shipment leg');
+    const { shipment, leg } = await this.lockWithLeg(tx, caller, report.legId);
     if (shipment.status === 'cancelled') {
       return { decision: 'ignore', shipmentStatus: shipment.status };
     }
@@ -257,32 +253,62 @@ export class ShipmentStatusService {
     const mayUndoReopen = leg.status === 'exception' && report.status === 'delivered';
     const reopenedAt = mayUndoReopen ? await this.lastReopened(tx, shipment.id) : null;
     const decision = decideLeg({ ...leg, reopenedAt }, report, new Date());
-    const startedAt = leg.startedAt ?? (showsPickup(report) ? report.occurredAt : null);
     if (decision === 'ignore') {
       // Too late for the status, and maybe still the first sign that the goods have left.
+      const startedAt = startOf(leg, report);
       if (startedAt !== leg.startedAt) {
         await tx.shipmentLeg.update({ where: { id: leg.id }, data: { startedAt } });
       }
       return { decision, shipmentStatus: shipment.status };
     }
+    return { decision, shipmentStatus: await this.moveLeg(tx, shipment, leg, report) };
+  }
 
+  /**
+   * Gives a leg this status, and lets the shipment follow its legs. The caller has put the
+   * events of the carrier together already. A leg that was cancelled or replaced stays as it is.
+   */
+  async setLegStatus(tx: Tx, caller: SystemContext, report: ReportOnLeg): Promise<void> {
+    const { shipment, leg } = await this.lockWithLeg(tx, caller, report.legId);
+    if (shipment.status === 'cancelled' || leg.status === 'cancelled') return;
+    await this.moveLeg(tx, shipment, leg, report);
+  }
+
+  /** Writes the new status of a leg. The caller holds the lock. Returns the shipment's status. */
+  private async moveLeg(
+    tx: Tx,
+    shipment: LockedShipment,
+    leg: ShipmentLeg,
+    report: ReportOnLeg,
+  ): Promise<ShipmentStatus> {
+    const { status, occurredAt, source, reason } = report;
     await tx.shipmentLeg.update({
       where: { id: leg.id },
-      data: { status: report.status, statusOccurredAt: report.occurredAt, startedAt },
+      data: { status, statusOccurredAt: occurredAt, startedAt: startOf(leg, report) },
     });
     const to = shipmentStatusFromLegs(
-      shipment.legs.map(({ id, status }) => (id === leg.id ? report.status : status)),
+      shipment.legs.map((other) => (other.id === leg.id ? status : other.status)),
     );
     if (to !== shipment.status) {
-      await this.apply(tx, shipment, {
-        to,
-        occurredAt: report.occurredAt,
-        source: report.source,
-        reason: report.reason,
-        legId: leg.id,
-      });
+      await this.apply(tx, shipment, { to, occurredAt, source, reason, legId: leg.id });
     }
-    return { decision, shipmentStatus: to };
+    return to;
+  }
+
+  private async lockWithLeg(
+    tx: Tx,
+    caller: Caller,
+    legId: string,
+  ): Promise<{ shipment: LockedShipment; leg: ShipmentLeg }> {
+    const found = await tx.shipmentLeg.findUnique({
+      where: { id: legId },
+      select: { shipmentId: true },
+    });
+    if (!found) throw new NotFoundError('Shipment leg');
+    const shipment = await this.lock(tx, caller, found.shipmentId);
+    const leg = shipment.legs.find(({ id }) => id === legId);
+    if (!leg) throw new NotFoundError('Shipment leg');
+    return { shipment, leg };
   }
 
   /**
@@ -436,6 +462,11 @@ function isAllowed(caller: Caller, from: ShipmentStatus, to: ShipmentStatus): bo
   if (to === 'cancelled') return canCancel(from, caller.role);
   const allowReopen = caller.role === 'dispatcher' || caller.role === 'admin';
   return canTransition(from, to, { allowReopen });
+}
+
+/** When somebody first had the goods of this leg, as far as we know after this report. */
+function startOf(leg: ShipmentLeg, report: LegReport): Date | null {
+  return leg.startedAt ?? (showsPickup(report) ? report.occurredAt : null);
 }
 
 function sourceOf(caller: Caller): StatusSource {
