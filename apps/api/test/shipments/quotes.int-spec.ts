@@ -304,4 +304,85 @@ describe('quotes', () => {
       await client.post('/api/quotes', route).expect(409);
     });
   });
+
+  describe('for a shipment that exists', () => {
+    const create = async (client = customer, body: object = shipmentBody()) =>
+      (await client.post('/api/shipments', body).expect(201)).body as ShipmentDetail;
+    const quoteFor = async ({ id }: { id: string }, client = customer): Promise<QuoteView> =>
+      (await client.post(`/api/shipments/${id}/quotes`).expect(201)).body;
+    const book = (result: QuoteView, service: string, body: object = {}) =>
+      customer.post(`/api/quotes/${result.id}/book`, {
+        optionId: optionOf(result, service).id,
+        ...body,
+      });
+
+    it('compares the carriers for its route and parcels, and books that shipment', async () => {
+      const shipment = await create(customer, shipmentBody({ customerRef: 'PO-7781' }));
+      const result = await quoteFor(shipment);
+      expect(result).toMatchObject({
+        origin,
+        destination,
+        parcels,
+        forShipmentId: shipment.id,
+        shipmentId: null,
+      });
+
+      const { body } = await book(result, 'EXPRESS').expect(201);
+      expect(body).toMatchObject({
+        id: shipment.id,
+        reference: shipment.reference,
+        customerRef: 'PO-7781',
+        status: 'booked',
+        serviceLevel: 'express',
+        priceCents: 5500,
+        fuelCents: 500,
+        parcels: shipment.parcels,
+        legs: [{ carrier: { id: 'pronghorn' }, carrierService: 'EXPRESS', status: 'booked' }],
+        history: [{ to: 'created' }, { from: 'created', to: 'booked' }],
+      });
+      expect(body.promisedAt).not.toBeNull();
+      const { body: after } = await customer.get(`/api/quotes/${result.id}`).expect(200);
+      expect(after.shipmentId).toBe(shipment.id);
+    });
+
+    it('books it once, even from two quotes at the same time', async () => {
+      const shipment = await create();
+      const [first, second] = [await quoteFor(shipment), await quoteFor(shipment)];
+      const answers = await Promise.all([book(first, 'GROUND'), book(second, 'EXPRESS')]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const loser = answers.find(({ status }) => status === 409)!;
+      expect(loser.body.error.code).toBe('shipment_not_open');
+      expect(await t.prisma.shipmentLeg.count({ where: { shipmentId: shipment.id } })).toBe(1);
+      await customer.post(`/api/shipments/${shipment.id}/quotes`).expect(409);
+    });
+
+    it('is too late once the shipment was cancelled', async () => {
+      const shipment = await create();
+      const result = await quoteFor(shipment);
+      await customer.post(`/api/shipments/${shipment.id}/cancel`).expect(200);
+      const { body } = await book(result, 'GROUND').expect(409);
+      expect(body.error.code).toBe('shipment_not_open');
+      const row = await t.prisma.shipment.findUniqueOrThrow({ where: { id: shipment.id } });
+      expect(row).toMatchObject({ status: 'cancelled', priceCents: null, quoteId: null });
+    });
+
+    it('refuses a customer who was suspended after the quote', async () => {
+      const { id: customerId } = await customerWithPrices();
+      const shipment = await create(dispatcher, shipmentBody({ customerId }));
+      const result = await quoteFor(shipment, dispatcher);
+      await admin.post(`/api/customers/${customerId}/suspend`, { reason: 'Unpaid' }).expect(200);
+      const { body } = await dispatcher
+        .post(`/api/quotes/${result.id}/book`, { optionId: result.options[0]!.id })
+        .expect(409);
+      expect(body.error.code).toBe('customer_not_active');
+      await dispatcher.post(`/api/shipments/${shipment.id}/quotes`).expect(409);
+    });
+
+    it("is not for another customer's shipment", async () => {
+      const { id } = await create();
+      await other.post(`/api/shipments/${id}/quotes`).expect(404);
+      await dispatcher.post(`/api/shipments/${id}/quotes`).expect(201);
+      await (await t.as('warehouse')).post(`/api/shipments/${id}/quotes`).expect(403);
+    });
+  });
 });

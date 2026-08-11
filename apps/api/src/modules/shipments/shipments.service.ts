@@ -9,7 +9,7 @@ import type { Prisma, Shipment } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import type { Caller } from '../../platform/auth/auth-context';
 import { customerForWrite, scopeToTenant } from '../../platform/auth/tenant';
-import { NotFoundError } from '../../platform/http/errors';
+import { ConflictError, NotFoundError } from '../../platform/http/errors';
 import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
@@ -64,6 +64,22 @@ export class ShipmentsService {
     return shipment;
   }
 
+  /**
+   * Gives a shipment that was created earlier the terms of its quote, right before it is
+   * booked. Until the transaction ends, nobody else can book or cancel it.
+   */
+  async agreeIn(
+    tx: Tx,
+    id: string,
+    terms: AgreedTerms & Pick<CreateShipmentInput, 'serviceLevel' | 'customerRef'>,
+  ): Promise<void> {
+    const { count } = await tx.shipment.updateMany({
+      where: { id, status: 'created' },
+      data: terms,
+    });
+    if (count === 0) throw notOpen();
+  }
+
   async list(caller: Caller, query: ListShipmentsQuery): Promise<Page<ShipmentSummary>> {
     const filter: Prisma.ShipmentWhereInput = {
       status: query.status,
@@ -106,3 +122,7 @@ export class ShipmentsService {
     return this.get(caller, id);
   }
 }
+
+/** For a quote that comes too late: the shipment was booked or cancelled. */
+export const notOpen = (): ConflictError =>
+  new ConflictError('This shipment is not waiting for a booking', 'shipment_not_open');
