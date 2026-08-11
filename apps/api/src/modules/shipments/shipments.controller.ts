@@ -7,6 +7,7 @@ import {
   type CreateShipmentInput,
   type ListShipmentsQuery,
   type Page,
+  type QuoteView,
   type ReplaceLegsInput,
   type ShipmentDetail,
   type ShipmentSummary,
@@ -17,6 +18,7 @@ import { Auth, Roles } from '../../platform/auth/decorators';
 import { IdPipe } from '../../platform/http/id.pipe';
 import { ZodPipe } from '../../platform/http/zod.pipe';
 import { LegsService } from './legs.service';
+import { QuotesService } from './quotes.service';
 import { ShipmentsService } from './shipments.service';
 
 @Controller('api/shipments')
@@ -24,6 +26,7 @@ export class ShipmentsController {
   constructor(
     private readonly shipments: ShipmentsService,
     private readonly legs: LegsService,
+    private readonly quotes: QuotesService,
   ) {}
 
   @Roles('customer', 'dispatcher')
@@ -62,6 +65,16 @@ export class ShipmentsController {
     @Body(new ZodPipe(cancelShipmentSchema)) { reason }: CancelShipmentInput,
   ): Promise<ShipmentDetail> {
     return this.shipments.cancel(auth, id, reason);
+  }
+
+  /** For a shipment that is not booked yet. Book it with `POST /api/quotes/:id/book`. */
+  @Roles('customer', 'dispatcher')
+  @Post(':id/quotes')
+  quote(
+    @Auth() auth: AuthContext,
+    @Param('id', new IdPipe('Shipment')) id: string,
+  ): Promise<QuoteView> {
+    return this.quotes.createFor(auth, id);
   }
 
   @Roles('dispatcher')

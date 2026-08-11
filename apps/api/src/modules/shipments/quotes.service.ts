@@ -22,9 +22,11 @@ import { CustomersService } from '../customers/customers.service';
 import { parcelsOf, quoteFields, toQuote } from './quote-views';
 import { ShipmentStatusService } from './shipment-status.service';
 import { addressOf } from './shipment-views';
-import { ShipmentsService } from './shipments.service';
+import { notOpen, ShipmentsService, type AgreedTerms } from './shipments.service';
 
 const HOUR_MS = 60 * 60 * 1000;
+
+type Route = Pick<CreateQuoteInput, 'origin' | 'destination' | 'parcels'>;
 
 @Injectable()
 export class QuotesService {
@@ -44,9 +46,31 @@ export class QuotesService {
    * so no transaction waits for a carrier.
    */
   async create(auth: AuthContext, input: CreateQuoteInput): Promise<QuoteView> {
-    const { origin, destination, parcels } = input;
     const customer = await this.customers.requireActive(customerForWrite(auth, input.customerId));
-    const prices = await this.pricesFor(customer, input);
+    return this.compare(auth, customer, input);
+  }
+
+  /** The same for a shipment that exists and is not booked yet, such as one from an order. */
+  async createFor(auth: AuthContext, shipmentId: string): Promise<QuoteView> {
+    const shipment = await this.shipments.get(auth, shipmentId);
+    if (shipment.status !== 'created') throw notOpen();
+    const customer = await this.customers.requireActive(shipment.customer.id);
+    const { origin, destination } = shipment;
+    const parcels = shipment.parcels.map(({ id: _id, description, ...size }) => ({
+      ...size,
+      description: description ?? undefined,
+    }));
+    return this.compare(auth, customer, { origin, destination, parcels }, shipmentId);
+  }
+
+  private async compare(
+    auth: AuthContext,
+    customer: Customer,
+    route: Route,
+    forShipmentId?: string,
+  ): Promise<QuoteView> {
+    const { origin, destination, parcels } = route;
+    const prices = await this.pricesFor(customer, route);
     const { offers, missing } = await this.carriers.getRates({
       from: origin,
       to: destination,
@@ -84,6 +108,7 @@ export class QuotesService {
         missingCarriers: missingCarriers as unknown as Prisma.InputJsonValue,
         expiresAt: new Date(Date.now() + QUOTE_VALID_DAYS * 24 * HOUR_MS),
         createdById: auth.kind === 'user' ? auth.actorId : null,
+        forShipmentId,
         options: { create: options },
       },
       select: { id: true },
@@ -103,7 +128,8 @@ export class QuotesService {
 
   /**
    * Turns one option into a booked shipment with one leg, or changes nothing. The price
-   * is the one in the quote, also when the rate card has changed since.
+   * is the one in the quote, also when the rate card has changed since. A quote for a
+   * shipment that exists books that one, otherwise there is a new one.
    */
   async book(auth: AuthContext, id: string, input: BookQuoteInput): Promise<ShipmentDetail> {
     const shipmentId = await this.prisma.transaction(async (tx) => {
@@ -129,29 +155,30 @@ export class QuotesService {
 
       const origin = addressOf(quote.origin);
       const destination = addressOf(quote.destination);
-      // Refuses a customer who was suspended after the quote.
-      const shipment = await this.shipments.createIn(
-        tx,
-        auth,
-        {
-          customerId: quote.customerId,
-          serviceLevel: option.serviceLevel,
-          origin,
-          destination,
-          parcels: parcelsOf(quote.parcels),
-          customerRef: input.customerRef,
-        },
-        {
-          quoteId: quote.id,
-          priceCents: option.priceCents,
-          fuelCents: option.fuelCents,
-          currency: option.currency,
-          promisedAt: new Date(now.getTime() + option.transitHours * HOUR_MS),
-        },
-      );
+      const { customerId, forShipmentId } = quote;
+      const { serviceLevel } = option;
+      const { customerRef } = input;
+      const terms: AgreedTerms = {
+        quoteId: quote.id,
+        priceCents: option.priceCents,
+        fuelCents: option.fuelCents,
+        currency: option.currency,
+        promisedAt: new Date(now.getTime() + option.transitHours * HOUR_MS),
+      };
+      // Both ways refuse a customer who was suspended after the quote.
+      let bookedId: string;
+      if (forShipmentId) {
+        await this.customers.requireActive(customerId, tx);
+        await this.shipments.agreeIn(tx, forShipmentId, { ...terms, serviceLevel, customerRef });
+        bookedId = forShipmentId;
+      } else {
+        const parcels = parcelsOf(quote.parcels);
+        const request = { customerId, serviceLevel, origin, destination, parcels, customerRef };
+        ({ id: bookedId } = await this.shipments.createIn(tx, auth, request, terms));
+      }
       await tx.shipmentLeg.create({
         data: {
-          shipmentId: shipment.id,
+          shipmentId: bookedId,
           sequence: 1,
           carrierId: option.carrierId,
           carrierService: option.carrierService,
@@ -159,8 +186,8 @@ export class QuotesService {
           destination,
         },
       });
-      await this.status.transition(tx, auth, { shipmentId: shipment.id, to: 'booked' });
-      return shipment.id;
+      await this.status.transition(tx, auth, { shipmentId: bookedId, to: 'booked' });
+      return bookedId;
     });
     return this.shipments.get(auth, shipmentId);
   }
@@ -168,7 +195,7 @@ export class QuotesService {
   /** What we charge for each service level. A level without a price is not for sale. */
   private async pricesFor(
     customer: Customer,
-    { origin, destination, parcels }: CreateQuoteInput,
+    { origin, destination, parcels }: Route,
   ): Promise<Map<ServiceLevel, PriceBreakdown>> {
     const prices = new Map<ServiceLevel, PriceBreakdown>();
     let noRate: NoRateError | undefined;

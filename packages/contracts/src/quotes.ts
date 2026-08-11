@@ -6,7 +6,10 @@ import { createShipmentSchema, type ServiceLevel } from './shipments';
 /** How long a quote can be booked. Its prices stay the same until then. */
 export const QUOTE_VALID_DAYS = 7;
 
-/** `POST /api/quotes`. The answer compares all carriers and service levels. */
+/**
+ * `POST /api/quotes`. The answer compares all carriers and service levels. For a shipment
+ * that exists already, use `POST /api/shipments/:id/quotes`, which needs no body.
+ */
 export const createQuoteSchema = createShipmentSchema.pick({
   customerId: true,
   origin: true,
@@ -20,6 +23,7 @@ export type CreateQuoteInput = z.output<typeof createQuoteSchema>;
 /** `POST /api/quotes/:id/book`. The answer is the booked shipment. */
 export const bookQuoteSchema = z.object({
   optionId: z.uuid(),
+  /** For a shipment that exists already, leave it out to keep the one it has. */
   customerRef: createShipmentSchema.shape.customerRef,
 });
 export type BookQuoteInput = z.infer<typeof bookQuoteSchema>;
@@ -59,6 +63,8 @@ export interface QuoteView {
   missing: MissingCarrierView[];
   createdAt: string;
   expiresAt: string;
+  /** The shipment that this quote is for, or null when booking it makes a new one. */
+  forShipmentId: string | null;
   /** Set once the quote is booked. That can happen only once. */
   shipmentId: string | null;
 }

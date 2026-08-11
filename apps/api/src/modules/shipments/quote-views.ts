@@ -42,6 +42,7 @@ export function toQuote(
     missing: row.missingCarriers as unknown as MissingCarrierView[],
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
+    forShipmentId: row.forShipmentId,
     shipmentId: row.shipment?.id ?? null,
   };
 }
