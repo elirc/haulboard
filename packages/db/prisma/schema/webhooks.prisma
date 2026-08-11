@@ -34,8 +34,9 @@ model WebhookSubscription {
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  customer   Customer          @relation(fields: [customerId], references: [id])
-  deliveries WebhookDelivery[]
+  customer    Customer            @relation(fields: [customerId], references: [id])
+  deliveries  WebhookDelivery[]
+  deadLetters WebhookDeadLetter[]
 
   @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("webhook_subscriptions")
@@ -70,4 +71,31 @@ model WebhookDelivery {
   /// For the daily clean-up.
   @@index([createdAt])
   @@map("webhook_deliveries")
+}
+
+/// A delivery that used up its tries. The row in `webhook_deliveries` stays as well, for the
+/// customer to see, but goes after 30 days. This one has all that it takes to send it again.
+model WebhookDeadLetter {
+  /// The id of the delivery.
+  id             String   @id @db.Uuid
+  subscriptionId String   @map("subscription_id") @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  eventId        String   @map("event_id") @db.Uuid
+  eventType      String   @map("event_type")
+  body           String
+  attempts       Int
+  /// Of the last try, like the two below.
+  responseStatus Int?     @map("response_status")
+  responseBody   String?  @map("response_body")
+  lastError      String   @map("last_error")
+  correlationId  String?  @map("correlation_id")
+  /// When the last try failed.
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([customerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([subscriptionId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("webhook_dead_letters")
 }
