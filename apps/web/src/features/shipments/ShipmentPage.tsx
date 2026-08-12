@@ -27,12 +27,14 @@ import { useCurrentUser } from '../../session/session';
 import { CancelDialog, CONTACT_US } from './CancelDialog';
 import { ShipmentHistory } from './ShipmentHistory';
 import type { FromShipmentList } from './ShipmentsPage';
+import { TrackingLinkDialog } from './TrackingLinkDialog';
 import styles from './ShipmentPage.module.css';
 
 export function ShipmentPage() {
   const id = useParams().id!;
   const { role } = useCurrentUser();
   const [cancelling, setCancelling] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const from = useLocation().state as FromShipmentList | null;
   const back = { to: `/shipments${from?.search ?? ''}`, label: 'Shipments' };
 
@@ -54,6 +56,8 @@ export function ShipmentPage() {
   }
 
   const shipment = query.data;
+  const mayShare = role === 'customer' || role === 'dispatcher' || role === 'admin';
+  const mayCancel = canCancel(shipment.status, role);
   function askToCancel() {
     setCancelling(true);
     // The label may have been bought since the page was loaded, and that costs a fee.
@@ -65,10 +69,15 @@ export function ShipmentPage() {
         title={shipment.reference}
         back={back}
         actions={
-          canCancel(shipment.status, role) && (
-            <Button variant="danger" onClick={askToCancel}>
-              Cancel shipment
-            </Button>
+          (mayShare || mayCancel) && (
+            <>
+              {mayCancel && (
+                <Button variant="danger" onClick={askToCancel}>
+                  Cancel shipment
+                </Button>
+              )}
+              {mayShare && <Button onClick={() => setSharing(true)}>Tracking link</Button>}
+            </>
           )
         }
       >
@@ -121,6 +130,7 @@ export function ShipmentPage() {
       </div>
 
       {cancelling && <CancelDialog shipment={shipment} onClose={() => setCancelling(false)} />}
+      {sharing && <TrackingLinkDialog shipment={shipment} onClose={() => setSharing(false)} />}
     </>
   );
 }
