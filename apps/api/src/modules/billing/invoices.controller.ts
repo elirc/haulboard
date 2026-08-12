@@ -4,7 +4,7 @@ import type { AuthContext } from '../../platform/auth/auth-context';
 import { Auth, Roles } from '../../platform/auth/decorators';
 import { IdPipe } from '../../platform/http/id.pipe';
 import type { InvoiceDto, InvoiceLineDto } from './dto/invoice.dto';
-import { ListInvoiceLinesDto } from './dto/list-invoice-lines.dto';
+import { PageDto } from './dto/page.dto';
 import { ListInvoicesDto } from './dto/list-invoices.dto';
 import { InvoicesService } from './invoices.service';
 
@@ -32,7 +32,7 @@ export class InvoicesController {
     @Param('id', invoiceParam) id: string,
     @Query() query: unknown,
   ): Promise<OffsetPage<InvoiceLineDto>> {
-    return this.invoices.lines(auth, id, ListInvoiceLinesDto.fromQuery(query));
+    return this.invoices.lines(auth, id, PageDto.fromQuery(query));
   }
 
   @Get('invoices/:id/lines.csv')

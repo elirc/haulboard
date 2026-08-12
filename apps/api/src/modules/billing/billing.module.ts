@@ -9,12 +9,18 @@ import { InvoiceRun } from './invoice-run';
 import { InvoicesController } from './invoices.controller';
 import { InvoicesRepository } from './invoices.repository';
 import { InvoicesService } from './invoices.service';
+import { MockPaymentProvider } from './mock-payment-provider';
+import { PaymentProvider } from './payment-provider';
+import { PaymentRun } from './payment-run';
+import { PaymentsController } from './payments.controller';
+import { PaymentsRepository } from './payments.repository';
+import { PaymentsService } from './payments.service';
 import { PricingModule } from './pricing.module';
 
-/** Charges and invoices. Prices are in `PricingModule`, which shipments can import. */
+/** Charges, invoices and payments. Prices are in `PricingModule`, which shipments can import. */
 @Module({
   imports: [CustomersModule, PricingModule, ShipmentsModule],
-  controllers: [ChargesController, InvoicesController],
+  controllers: [ChargesController, InvoicesController, PaymentsController],
   providers: [
     BillingConsumer,
     ChargesRepository,
@@ -22,6 +28,10 @@ import { PricingModule } from './pricing.module';
     InvoiceRun,
     InvoicesRepository,
     InvoicesService,
+    PaymentRun,
+    PaymentsRepository,
+    PaymentsService,
+    { provide: PaymentProvider, useClass: MockPaymentProvider },
   ],
 })
 export class BillingModule {}

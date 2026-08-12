@@ -10,7 +10,7 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { CustomersService } from '../customers/customers.service';
 import { DAY_MS, dayOf, formatDay } from './days';
 import { InvoiceDto, InvoiceLineDto } from './dto/invoice.dto';
-import type { ListInvoiceLinesDto } from './dto/list-invoice-lines.dto';
+import type { PageDto } from './dto/page.dto';
 import type { ListInvoicesDto } from './dto/list-invoices.dto';
 import { linesToCsv } from './invoice-csv';
 import { InvoicesRepository } from './invoices.repository';
@@ -24,7 +24,10 @@ interface Period {
   once: boolean;
 }
 
-/** An issued invoice never changes, apart from its status. To correct one, add an adjustment. */
+/**
+ * After it is issued, only the status of an invoice and what is paid change. To correct one,
+ * add an adjustment. `PaymentsService` does the paying.
+ */
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -51,7 +54,7 @@ export class InvoicesService {
   async lines(
     auth: AuthContext,
     id: string,
-    { page, pageSize }: ListInvoiceLinesDto,
+    { page, pageSize }: PageDto,
   ): Promise<OffsetPage<InvoiceLineDto>> {
     const invoice = await this.find(auth, id);
     const { rows, total } = await this.invoices.findLinePage(invoice.id, { page, pageSize });

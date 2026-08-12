@@ -3,13 +3,13 @@ import { ZodPipe } from '../../../platform/http/zod.pipe';
 
 const pipe = new ZodPipe(offsetPageQuerySchema);
 
-export class ListInvoiceLinesDto {
+export class PageDto {
   page!: number;
   pageSize!: number;
 
-  static fromQuery(query: unknown): ListInvoiceLinesDto {
+  static fromQuery(query: unknown): PageDto {
     const input = pipe.transform(query);
-    const dto = new ListInvoiceLinesDto();
+    const dto = new PageDto();
     dto.page = input.page;
     dto.pageSize = input.pageSize;
     return dto;

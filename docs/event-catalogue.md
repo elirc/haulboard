@@ -147,5 +147,7 @@ Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours and
 | `inbound-webhooks` | API | Processes stored carrier webhook receipts |
 | `webhook-delivery` | events | Sends customer webhooks |
 | `messages` | repeatable job | Sends the emails and texts that are due |
+| `invoices` | repeatable job | Issues the monthly invoices and marks the overdue ones |
+| `payments` | repeatable job | Sends payments to the provider until it answers |
 | `rollups` | repeatable job | Daily reporting figures |
 | `housekeeping` | repeatable job | Deletes old rows once a day. See [the data model](data-model.md#what-we-delete) |

@@ -21,6 +21,7 @@ x-api-env: &api-env
   REDIS_URL: redis://redis:6379
   WEB_ORIGIN: http://localhost:5400
   MESSAGE_FAILURES: ${MESSAGE_FAILURES:-none}
+  PAYMENT_FAILURES: ${PAYMENT_FAILURES:-none}
   <<: *carrier-logins
   PRONGHORN_URL: http://pronghorn:4701
   TIDEWATER_URL: http://tidewater:4702
