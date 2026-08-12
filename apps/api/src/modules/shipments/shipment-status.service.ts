@@ -61,10 +61,11 @@ interface Change {
  * - `recordLegStatus()` is for reports: carrier events, stops, labels. Late, repeated
  *   and impossible reports are normal, so it ignores them and says so.
  * - `replaceLegs()` changes who moves the shipment, and leaves its status alone.
+ * - `assertCanLeave()` changes nothing. It is the check before goods leave a warehouse.
  *
- * All of them take the caller's transaction and lock the shipment until it ends, so changes to
- * one shipment happen one after the other. Keep that transaction short, and do not call
- * a carrier inside it. The history row and the domain events are part of it.
+ * All of them take the caller's transaction and lock the shipment until it ends, so
+ * changes to one shipment happen one after the other. Keep that transaction short, and do
+ * not call a carrier inside it. The history row and the domain events are part of it.
  *
  * Decisions also go to the audit log, with the person who made them. Reports do not:
  * the history already says where each one came from.
@@ -188,6 +189,27 @@ export class ShipmentStatusService {
     });
     const carriers = plan.map(({ carrierId }) => carrierId);
     await this.recordDecision(tx, caller, shipment, 'shipment.legs_replaced', { carriers });
+  }
+
+  /**
+   * For the warehouse, right before goods go out of the door. Nobody can cancel the
+   * shipment until the transaction ends. Throws ConflictError (`cannot_leave`) when it is
+   * not booked, was cancelled, or has a leg with a problem. That can be a later leg: once
+   * the goods are gone, nobody can replace it any more.
+   *
+   * This asks the legs, because the status can be `exception` for too long. After a failed
+   * label, a dispatcher replaces the legs, and the status only changes with the pickup.
+   */
+  async assertCanLeave(tx: Tx, caller: Caller, shipmentId: string): Promise<void> {
+    const { status, legs } = await this.lock(tx, caller, shipmentId);
+    const leg = legs[currentLegIndex(legs.map((each) => each.status))];
+    const isOpen = status !== 'created' && status !== 'cancelled';
+    if (isOpen && leg && leg.status !== 'exception') return;
+    throw new ConflictError(
+      `Goods cannot leave for a shipment that is ${status === 'exception' ? 'on hold' : status}`,
+      'cannot_leave',
+      { status },
+    );
   }
 
   /**

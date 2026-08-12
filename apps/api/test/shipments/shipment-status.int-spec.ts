@@ -5,10 +5,11 @@ import {
   ShipmentStatusService,
   type ShipmentTransition,
 } from '../../src/modules/shipments/shipment-status.service';
+import { addressOf } from '../../src/modules/shipments/shipment-views';
 import { systemContext, type Caller } from '../../src/platform/auth/auth-context';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp } from '../support/app';
-import { bookedShipment } from '../support/shipments';
+import { bookedShipment, shipmentBody } from '../support/shipments';
 
 describe('ShipmentStatusService', () => {
   let t: TestApp;
@@ -287,5 +288,70 @@ describe('ShipmentStatusService', () => {
 
     await Promise.all([receive('picked_up', 1), receive('in_transit', 2)]);
     expect((await load(id)).status).toBe('in_transit');
+  });
+
+  describe('assertCanLeave', () => {
+    const check = (id: string) =>
+      prisma.transaction((tx) => service.assertCanLeave(tx, dispatcher, id));
+
+    it('lets goods go for a shipment that is booked or on its way', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId);
+      await expect(check(id)).resolves.toBeUndefined();
+      await report(legIds[0]!, 'in_transit', 1);
+      await expect(check(id)).resolves.toBeUndefined();
+    });
+
+    it('stops goods for a shipment that is not booked, cancelled or has a problem', async () => {
+      const { origin, destination } = shipmentBody();
+      const { id: created } = await t.prisma.shipment.create({
+        data: { customerId, origin, destination },
+      });
+      const { id: cancelled } = await bookedShipment(t, customerId);
+      await transition(dispatcher, { shipmentId: cancelled, to: 'cancelled' });
+      const { id: onHold } = await bookedShipment(t, customerId);
+      await transition(dispatcher, { shipmentId: onHold, to: 'exception', reason: 'No label' });
+
+      for (const id of [created, cancelled, onHold]) {
+        await expect(check(id)).rejects.toMatchObject({ status: 409, code: 'cannot_leave' });
+      }
+      await expect(check(randomUUID())).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('stops goods when a later leg has the problem, because nobody could solve it then', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId, ['pronghorn', 'tidewater']);
+      await report(legIds[1]!, 'exception', 1, 'system');
+      await expect(check(id)).rejects.toMatchObject({ code: 'cannot_leave' });
+    });
+
+    it('lets goods go after the legs were replaced, although the status has not changed', async () => {
+      const { id } = await bookedShipment(t, customerId);
+      await transition(dispatcher, { shipmentId: id, to: 'exception', reason: 'No label' });
+      const { origin, destination } = await load(id);
+      const van = {
+        carrierId: 'own_fleet',
+        carrierService: null,
+        origin: addressOf(origin),
+        destination: addressOf(destination),
+      };
+      await prisma.transaction((tx) => service.replaceLegs(tx, dispatcher, id, [van]));
+      expect((await load(id)).status).toBe('exception');
+      await expect(check(id)).resolves.toBeUndefined();
+    });
+
+    it('makes a cancellation wait until the goods have left', async () => {
+      const { id } = await bookedShipment(t, customerId);
+      const order: string[] = [];
+      let cancelling: Promise<unknown> = Promise.resolve();
+      await prisma.transaction(async (tx) => {
+        await service.assertCanLeave(tx, dispatcher, id);
+        cancelling = transition(dispatcher, { shipmentId: id, to: 'cancelled' }).then(() =>
+          order.push('cancelled'),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        order.push('left');
+      });
+      await cancelling;
+      expect(order).toEqual(['left', 'cancelled']);
+    });
   });
 });
