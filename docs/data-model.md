@@ -230,12 +230,26 @@ What a charge says never changes. A correction is a new `adjustment`, below zero
 incurred before the end of the period, however old it is. `incurred_at` is when the
 service happened, not when we heard about it: a delivery of 30 June that a carrier
 reports on 1 July is on the June invoice, or on the next one if June is already out. An
-issued invoice never changes either, apart from its status.
+issued invoice never changes either, apart from its status and what is paid.
 
 There is no table for the lines. A charge has an `invoice_id`, so it cannot be on two
 invoices, and a foreign key over three columns keeps it with its own customer and
 currency. The name and email of the customer are copied to the invoice. The total is
 always above zero: when the credits are larger, everything waits for the next invoice.
+
+**Payments.** A customer pays an invoice at once or in parts. Each try is a row in
+`payments`, `pending` until the payment provider has answered. The `payments` job talks to
+the provider, and never a request. The invoice counts what is paid (`paid_cents`) and what is
+under way (`pending_cents`), and a constraint keeps the two together at or below the total. An
+invoice is `paid` when all of it is. Paid in part, it stays `issued` or `overdue`.
+
+- The browser sends an `Idempotency-Key`. The same key again is the same payment.
+- When the provider does not answer, we repeat the payment with the same id, at first after
+  15 seconds and later every hour. It never becomes `failed` without an answer, because the
+  money may be taken.
+- We never see a card number, only a token, and we erase that with the answer.
+
+The provider is a mock. Set `PAYMENT_FAILURES` to `flaky` or `down` to see it fail.
 
 ## What we delete
 

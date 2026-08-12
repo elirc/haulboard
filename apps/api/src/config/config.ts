@@ -20,6 +20,8 @@ const schema = z.object({
   OUTBOX_INTERVAL_MS: z.coerce.number().int().min(100).default(1000),
   /** How the mock email and SMS provider fails. See MockMessageProvider. */
   MESSAGE_FAILURES: z.enum(['none', 'flaky', 'down']).default('none'),
+  /** How the mock payment provider fails. See MockPaymentProvider. */
+  PAYMENT_FAILURES: z.enum(['none', 'flaky', 'down']).default('none'),
 
   PRONGHORN_URL: z.string().default('http://localhost:4701'),
   PRONGHORN_API_KEY: z.string().default('dev-pronghorn-key'),
