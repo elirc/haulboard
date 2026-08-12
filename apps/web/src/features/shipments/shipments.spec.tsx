@@ -349,3 +349,46 @@ describe('cancelling', () => {
     expect(screen.getByText('Picked up')).toBeInTheDocument();
   });
 });
+
+describe('the tracking link', () => {
+  const URL = 'http://localhost:5400/track/some-token';
+  const PATH = '/api/shipments/shipment-1/tracking-link';
+
+  it('is made, copied and turned off', async () => {
+    const calls = fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
+      [`GET ${PATH}`]: () => ({ body: { link: null } }),
+      [`POST ${PATH}`]: () => ({ body: { url: URL, createdAt: '2026-08-11T10:00:00.000Z' } }),
+      [`DELETE ${PATH}`]: () => ({ status: 204 }),
+    });
+    const { user } = renderApp({ path: '/shipments/shipment-1', sections });
+    await user.click(await screen.findByRole('button', { name: 'Tracking link' }));
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/no names and no addresses/);
+
+    await user.click(await screen.findByRole('button', { name: 'Create link' }));
+    expect(await screen.findByLabelText('Link')).toHaveValue(URL);
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(URL);
+
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Link')).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.endsWith('tracking-link'))).toEqual([
+      `GET ${PATH}`,
+      `POST ${PATH}`,
+      `DELETE ${PATH}`,
+    ]);
+  });
+
+  it('is not offered to roles that cannot make one', async () => {
+    fakeApi({
+      ...fakeAuth(person('billing')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
+    });
+    renderApp({ path: '/shipments/shipment-1', sections });
+    await screen.findByRole('heading', { name: 'HB-2026-000001', level: 1 });
+    expect(screen.queryByRole('button', { name: 'Tracking link' })).not.toBeInTheDocument();
+  });
+});
