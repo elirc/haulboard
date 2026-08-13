@@ -48,6 +48,20 @@ stateDiagram-v2
 | `exception` | Something needs a person: failed attempt, damage, loss, address problem | carrier event, driver or staff |
 | `cancelled` | Stopped before delivery. Final | customer (until pickup) or dispatcher (also from `exception`) |
 
+## Ways to a booking
+
+A shipment is booked with one option of a quote, see `QuotesService`:
+
+- `POST /api/quotes` for a route, and `POST /api/quotes/:id/book` creates the shipment and
+  books it in one step.
+- `POST /api/shipments/:id/quotes` for a shipment that is still `created`, for example one
+  that the warehouse packed. Then `POST /api/quotes/:id/book` books that one.
+
+Before goods leave a warehouse, `ShipmentStatusService.assertCanLeave()` checks that the
+shipment is booked and that no leg waits for a dispatcher. It keeps the shipment locked, so
+a cancellation waits until the goods are gone, and is then judged by the same rules as
+always.
+
 ## Skipped steps
 
 Carriers miss scans. A forward jump, such as `booked` straight to
