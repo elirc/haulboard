@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import styles from './EntryPage.module.css';
 
-/** The frame of the pages that people see before they are signed in. */
+/** The frame of the pages that work without a login, such as signing in. */
 export function EntryPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className={styles.page}>
