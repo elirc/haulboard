@@ -6,6 +6,7 @@ import { retryAfterMs } from '../../platform/http/retry-after';
 import type { JobProcessor } from '../../platform/jobs/job-queue';
 import { ProcessorRegistry } from '../../platform/jobs/processor-registry';
 import { PrismaService } from '../../platform/prisma/prisma.service';
+import { DeadLettersService } from './dead-letters.service';
 import { nextTryAt } from './retry-schedule';
 import { signatureHeader } from './signature';
 import { WebhookHealth } from './webhook-health';
@@ -49,6 +50,7 @@ export class WebhookSender implements JobProcessor, OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly targets: WebhookTargets,
     private readonly health: WebhookHealth,
+    private readonly deadLetters: DeadLettersService,
     private readonly processors: ProcessorRegistry,
   ) {}
 
@@ -122,10 +124,14 @@ export class WebhookSender implements JobProcessor, OnModuleInit {
         if (outcome.error) await this.health.tryFailed(tx, subscription.id, outcome.error);
         else await this.health.tryWorked(tx, subscription.id);
       }
-      await tx.webhookDelivery.updateMany({
+      // No row when the customer deleted the webhook in the meantime.
+      const [row] = await tx.webhookDelivery.updateManyAndReturn({
         where: { id: delivery.id },
         data: afterTry(delivery, outcome),
       });
+      if (row?.status === 'failed' && row.eventType !== WEBHOOK_TEST_TYPE) {
+        await this.deadLetters.add(tx, row);
+      }
     });
   }
 

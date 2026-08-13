@@ -72,7 +72,7 @@ export class WebhookDeliveriesService {
   }
 }
 
-function toDelivery(row: WebhookDeliveryRow): WebhookDelivery {
+export function toDelivery(row: WebhookDeliveryRow): WebhookDelivery {
   return {
     id: row.id,
     eventId: row.eventId,
