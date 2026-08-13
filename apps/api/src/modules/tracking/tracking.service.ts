@@ -3,6 +3,7 @@ import { OutboxService } from '../../platform/outbox/outbox.service';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import type { CarrierEvent } from '../carriers/carrier-adapter';
 import { LegDirectoryService } from '../shipments/leg-directory.service';
+import { toEventRow } from './tracking-event-row';
 
 /** `duplicate` is normal: carriers repeat themselves, and so do our jobs. */
 export type RecordResult = 'recorded' | 'duplicate';
@@ -35,21 +36,7 @@ export class TrackingService {
 
     return this.prisma.transaction(async (tx) => {
       const { count } = await tx.trackingEvent.createMany({
-        data: [
-          {
-            shipmentId,
-            legId,
-            carrierId,
-            eventKey: event.key,
-            code: event.code,
-            status,
-            description,
-            city,
-            region,
-            occurredAt,
-            receivedAt,
-          },
-        ],
+        data: [toEventRow(carrierId, leg, event, receivedAt)],
         skipDuplicates: true,
       });
       if (count === 0) return 'duplicate';
