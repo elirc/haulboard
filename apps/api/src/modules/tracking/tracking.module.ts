@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CarriersModule } from '../carriers/carriers.module';
 import { ShipmentsModule } from '../shipments/shipments.module';
 import { InboundWebhooksController } from './inbound/inbound-webhooks.controller';
 import { InboundWebhooksService } from './inbound/inbound-webhooks.service';
@@ -6,12 +7,23 @@ import { ReceiptCleanup } from './inbound/receipt-cleanup';
 import { PublicTrackingController } from './links/public-tracking.controller';
 import { TrackingLinksController } from './links/tracking-links.controller';
 import { TrackingLinksService } from './links/tracking-links.service';
+import { CarrierPolling } from './polling/carrier-polling';
+import { PollCleanup } from './polling/poll-cleanup';
+import { TidewaterEventsService } from './polling/tidewater-events.service';
 import { TrackingService } from './tracking.service';
 
 @Module({
-  imports: [ShipmentsModule],
+  imports: [CarriersModule, ShipmentsModule],
   controllers: [InboundWebhooksController, TrackingLinksController, PublicTrackingController],
-  providers: [TrackingService, InboundWebhooksService, ReceiptCleanup, TrackingLinksService],
+  providers: [
+    TrackingService,
+    InboundWebhooksService,
+    ReceiptCleanup,
+    TrackingLinksService,
+    TidewaterEventsService,
+    CarrierPolling,
+    PollCleanup,
+  ],
   exports: [TrackingService],
 })
 export class TrackingModule {}
