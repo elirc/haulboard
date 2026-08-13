@@ -5,9 +5,10 @@ import {
   type PaymentView,
 } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
+import { InvoicesService } from '../../src/modules/billing/invoices.service';
 import { MockPaymentProvider } from '../../src/modules/billing/mock-payment-provider';
 import { PaymentProvider } from '../../src/modules/billing/payment-provider';
-import { PaymentRun } from '../../src/modules/billing/payment-run';
+import { PaymentRun, REPEAT_SAFE_MS } from '../../src/modules/billing/payment-run';
 import { PaymentsService } from '../../src/modules/billing/payments.service';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
 
@@ -201,7 +202,7 @@ describe('payments', () => {
       ]);
     });
 
-    it('are repeated at least every hour and never become failed', async () => {
+    it('are repeated at least every hour', async () => {
       provider.failures = 'down';
       const { id, customer } = await invoiced(1000);
       const { body: payment } = await pay(customer, id, 1000).expect(201);
@@ -210,9 +211,9 @@ describe('payments', () => {
       let now = new Date();
       for (let i = 0; i < 12; i++) {
         await run.run(now);
-        const { nextTryAt } = await load();
-        expect(nextTryAt.getTime() - now.getTime()).toBeLessThanOrEqual(HOUR_MS);
-        now = nextTryAt;
+        const next = (await load()).nextTryAt!;
+        expect(next.getTime() - now.getTime()).toBeLessThanOrEqual(HOUR_MS);
+        now = next;
       }
       expect(await load()).toMatchObject({
         status: 'pending',
@@ -223,6 +224,46 @@ describe('payments', () => {
       provider.failures = 'none';
       await run.run(now);
       expect(await invoice(id)).toMatchObject({ status: 'paid' });
+    });
+
+    it('wait for a person when the provider may have forgotten the id', async () => {
+      const triesOf = watchProvider();
+      provider.failures = 'down';
+      const { id, customer } = await invoiced(1000);
+      const { body: payment } = await pay(customer, id, 1000).expect(201);
+      const start = Date.now();
+      await run.run(new Date(start));
+
+      // Our own worker stops as well, so the next run comes a day later.
+      provider.failures = 'none';
+      await run.run(new Date(start + REPEAT_SAFE_MS));
+      await run.run(new Date(start + 2 * REPEAT_SAFE_MS));
+      expect(triesOf(payment.id)).toHaveLength(1);
+      expect(await paymentsOf(id)).toMatchObject([{ status: 'pending' }]);
+      expect(await invoice(id)).toMatchObject({ paidCents: 0, pendingCents: 1000 });
+    });
+
+    it('are sent when they are old but nobody asked the provider yet', async () => {
+      const { id, customer } = await invoiced(1000);
+      const { body: payment } = await pay(customer, id, 1000).expect(201);
+      await runLater(2 * REPEAT_SAFE_MS);
+      expect(await paymentsOf(id)).toMatchObject([{ id: payment.id, status: 'succeeded' }]);
+    });
+
+    it('keep an invoice from being overdue, until they are declined', async () => {
+      const { id, customer } = await invoiced(1000);
+      // Long ago, so that this leaves the invoices of other test files alone.
+      const dueDate = new Date('2019-12-30');
+      await t.prisma.invoice.update({ where: { id }, data: { dueDate } });
+      const markOverdue = () =>
+        t.app.get(InvoicesService).markOverdue(new Date('2019-12-31T08:00:00Z'));
+
+      await pay(customer, id, 1000, { cardToken: REFUSED_CARD.token }).expect(201);
+      await markOverdue();
+      expect(await invoice(id)).toMatchObject({ status: 'issued' });
+      await runLater(0);
+      await markOverdue();
+      expect(await invoice(id)).toMatchObject({ status: 'overdue' });
     });
 
     it('reach the provider once when two workers run at the same moment', async () => {

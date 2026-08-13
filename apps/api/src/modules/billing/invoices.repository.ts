@@ -2,6 +2,7 @@ import type { OffsetPageQuery } from '@haulboard/contracts';
 import type { Invoice, Prisma } from '@haulboard/db';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
+import { formatDay } from './days';
 
 type PaidPart = 'status' | 'paidCents' | 'pendingCents' | 'paidAt';
 /** `status` is `issued` to begin with, and nothing is paid. */
@@ -158,11 +159,12 @@ export class InvoicesRepository {
     await tx.invoice.update({ where: { id }, data: paid });
   }
 
-  async markOverdue(today: Date): Promise<number> {
-    const { count } = await this.prisma.client.invoice.updateMany({
-      where: { status: 'issued', dueDate: { lt: today } },
-      data: { status: 'overdue' },
-    });
-    return count;
+  /** Not when payments for all of it are under way: the customer did that in time. */
+  markOverdue(today: Date): Promise<number> {
+    return this.prisma.client.$executeRaw`
+      UPDATE invoices SET status = 'overdue'
+      WHERE status = 'issued'
+        AND due_date < ${formatDay(today)}::date
+        AND paid_cents + pending_cents < total_cents`;
   }
 }

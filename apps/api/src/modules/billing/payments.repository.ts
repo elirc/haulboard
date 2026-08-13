@@ -48,13 +48,27 @@ export class PaymentsRepository {
   }
 
   /**
+   * Payments that the provider was asked about at `limit` or earlier, and never answered. They
+   * are not due any more. Returns each of them once.
+   */
+  stopAsking(limit: Date): Promise<{ id: string; invoiceId: string }[]> {
+    return this.prisma.client.payment.updateManyAndReturn({
+      where: { status: 'pending', nextTryAt: { not: null }, askedAt: { lte: limit } },
+      data: { nextTryAt: null },
+      select: { id: true, invoiceId: true },
+    });
+  }
+
+  /**
    * Takes the payments that are due, and counts the try. Until `claimedUntil` they belong to
    * the caller. If that worker stops, somebody else gets them after that.
    */
   async claimDue(now: Date, claimedUntil: Date, limit: number): Promise<DuePayment[]> {
     const claimed = await this.prisma.client.$queryRaw<{ id: string }[]>`
       UPDATE payments
-      SET next_try_at = ${claimedUntil.toISOString()}::timestamptz, attempts = attempts + 1
+      SET next_try_at = ${claimedUntil.toISOString()}::timestamptz,
+        asked_at = COALESCE(asked_at, ${now.toISOString()}::timestamptz),
+        attempts = attempts + 1
       WHERE id IN (
         SELECT id FROM payments
         WHERE status = 'pending' AND next_try_at <= ${now.toISOString()}::timestamptz
