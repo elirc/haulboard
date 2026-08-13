@@ -75,7 +75,12 @@ export interface DomainEventPayloads {
     /** Items whose count is not what was announced. */
     discrepancies: number;
   };
-  'order.packed': { orderId: string; packageIds: string[] };
+  'order.packed': {
+    orderId: string;
+    reference: string;
+    packageIds: string[];
+    shipmentId: string;
+  };
   'order.dispatched': { orderId: string; shipmentIds: string[] };
   'stock.low': { skuId: string; available: number; threshold: number };
   'invoice.issued': { invoiceId: string; number: string; totalCents: number; dueDate: string };

@@ -114,9 +114,14 @@ export class PickingService {
       });
       const left = await tx.pickTask.count({ where: { orderId, status: { not: 'done' } } });
       if (left === 0) {
+        const found = await tx.pickTask.count({ where: { orderId, pickedQuantity: { gt: 0 } } });
         await tx.order.update({
           where: { id: orderId },
-          data: { status: 'picked', pickedAt: now },
+          // Without a single unit there is nothing to pack, and nothing is reserved any more.
+          data:
+            found > 0
+              ? { status: 'picked', pickedAt: now }
+              : { status: 'cancelled', cancelledAt: now },
         });
       }
       return toTask(done);

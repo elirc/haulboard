@@ -10,6 +10,7 @@ export * from './invoices';
 export * from './messages';
 export * from './notifications';
 export * from './orders';
+export * from './packing';
 export * from './payments';
 export * from './picking';
 export * from './public-v1';

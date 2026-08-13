@@ -1,9 +1,10 @@
-import type { BinKind } from '@haulboard/contracts';
+import type { BinKind, CreateOrderRequest } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
 import { StockService, type StockLine } from '../../src/modules/warehouses/stock.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
-import type { TestApp } from '../support/app';
+import type { TestApp, TestClient } from '../support/app';
+import { address } from '../support/shipments';
 
 export const uniqueCode = (prefix: string): string =>
   `${prefix}-${randomUUID().slice(0, 8)}`.toUpperCase();
@@ -44,6 +45,43 @@ export async function putInStock(t: TestApp, ...lines: StockLine[]): Promise<voi
   await t.app
     .get(PrismaService)
     .transaction((tx) => t.app.get(StockService).receive(tx, { caller, lines }));
+}
+
+/**
+ * An allocated order in a new warehouse, with one line per quantity. Each item has ten
+ * units in a bin of its own.
+ */
+export async function allocatedOrder(
+  t: TestApp,
+  staff: TestClient,
+  customerId: string,
+  quantities: number[],
+  overrides: Partial<CreateOrderRequest> = {},
+) {
+  const { id: warehouseId } = await createWarehouse(t);
+  const packing = await createBin(t, warehouseId, 'packing');
+  const lines: { skuId: string; quantity: number }[] = [];
+  const bins: { id: string; code: string }[] = [];
+  for (const quantity of quantities) {
+    const { id: skuId } = await createSku(t, customerId);
+    const bin = await createBin(t, warehouseId);
+    await putInStock(t, { skuId, binId: bin.id, quantity: 10 });
+    lines.push({ skuId, quantity });
+    bins.push(bin);
+  }
+  const shipTo = address('Ada Reader');
+  const { body } = await staff
+    .post('/api/orders', { customerId, warehouseId, shipTo, lines, ...overrides })
+    .expect(201);
+  await staff.post(`/api/orders/${body.id}/allocate`).expect(200);
+  return {
+    orderId: body.id as string,
+    reference: body.reference as string,
+    warehouseId,
+    packing,
+    lines,
+    bins,
+  };
 }
 
 export async function onHandIn(t: TestApp, skuId: string, binId: string): Promise<number> {

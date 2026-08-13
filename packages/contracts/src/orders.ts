@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { addressSchema, pageQuerySchema, searchSchema, type Address } from './common';
 import type { CustomerRef } from './customers';
 import { EACH_ITEM_ONCE, eachItemOnce, idSchema, MAX_LINES, quantitySchema } from './items';
+import type { ShipmentStatus } from './shipment-status';
 import { serviceLevelSchema, type ServiceLevel } from './shipments';
 import type { BinRef, SkuRef, WarehouseRef } from './warehouses';
 
@@ -65,6 +66,8 @@ export interface OrderSummary {
   shipTo: Address;
   allocatedAt: string | null;
   pickedAt: string | null;
+  packedAt: string | null;
+  cancelledAt: string | null;
   createdAt: string;
 }
 
@@ -86,10 +89,32 @@ export interface OrderPick {
   pickedQuantity: number | null;
 }
 
-/** `GET /api/orders/:id`, and the answer to create and allocate. */
+export interface OrderPackage {
+  id: string;
+  /** 1, 2, 3 within the order. */
+  number: number;
+  weightGrams: number;
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+  /** By item code. */
+  lines: { sku: SkuRef; quantity: number }[];
+}
+
+export interface OrderShipment {
+  id: string;
+  reference: string;
+  status: ShipmentStatus;
+}
+
+/** `GET /api/orders/:id`, and the answer to every change of the order. */
 export interface OrderDetail extends OrderSummary {
   /** By item code. */
   lines: OrderLine[];
   /** By bin. Only for staff, like all bins. Empty until the order is allocated. */
   picks?: OrderPick[];
+  /** Empty until the order is packed. */
+  packages: OrderPackage[];
+  /** Takes the packages. Null until the order is packed. */
+  shipment: OrderShipment | null;
 }

@@ -1,12 +1,10 @@
 import type { PickTask } from '@haulboard/contracts';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
-import { address } from '../support/shipments';
 import {
+  allocatedOrder as allocate,
   createBin,
-  createSku,
   createWarehouse,
   expectMovementsToMatchLevels,
-  putInStock,
 } from './fixtures';
 
 describe('picking', () => {
@@ -23,31 +21,7 @@ describe('picking', () => {
   });
   afterAll(() => t.close());
 
-  /** An allocated order with one line and one bin per quantity, in a new warehouse. */
-  async function allocatedOrder(...quantities: number[]) {
-    const { id: warehouseId } = await createWarehouse(t);
-    const packing = await createBin(t, warehouseId, 'packing');
-    const lines: { skuId: string; quantity: number }[] = [];
-    const bins: { id: string; code: string }[] = [];
-    for (const quantity of quantities) {
-      const { id: skuId } = await createSku(t, customer.id);
-      const bin = await createBin(t, warehouseId);
-      await putInStock(t, { skuId, binId: bin.id, quantity: 10 });
-      lines.push({ skuId, quantity });
-      bins.push(bin);
-    }
-    const { body } = await picker
-      .post('/api/orders', {
-        customerId: customer.id,
-        warehouseId,
-        shipTo: address('Ada Reader'),
-        lines,
-      })
-      .expect(201);
-    await picker.post(`/api/orders/${body.id}/allocate`).expect(200);
-    return { orderId: body.id as string, warehouseId, packing, lines, bins };
-  }
-
+  const allocatedOrder = (...quantities: number[]) => allocate(t, picker, customer.id, quantities);
   const next = async (who: TestClient, warehouseId: string): Promise<PickTask | null> =>
     (await who.post(`/api/warehouses/${warehouseId}/picks/next`).expect(200)).body.task;
   const confirm = (who: TestClient, task: PickTask, pickedQuantity: number, bin: { id: string }) =>
@@ -130,14 +104,25 @@ describe('picking', () => {
   });
 
   it('takes zero without a packing bin', async () => {
-    const { orderId, warehouseId, lines, bins } = await allocatedOrder(3);
+    const { warehouseId, lines, bins } = await allocatedOrder(3);
     const task = (await next(picker, warehouseId))!;
     const url = `/api/picks/${task.id}/confirm`;
     await picker.post(url, { pickedQuantity: 1 }).expect(422);
     const { body } = await picker.post(url, { pickedQuantity: 0 }).expect(200);
     expect(body).toMatchObject({ status: 'done', pickedQuantity: 0, packingBin: null });
     expect(await levelOf(lines[0]!.skuId, bins[0]!.id)).toMatchObject({ onHand: 10, reserved: 0 });
-    expect((await orderOf(orderId)).status).toBe('picked');
+  });
+
+  it('cancels an order when nothing of it was found', async () => {
+    const { orderId, warehouseId, packing } = await allocatedOrder(3, 2);
+    await confirm(picker, (await next(picker, warehouseId))!, 0, packing).expect(200);
+    expect((await orderOf(orderId)).status).toBe('picking');
+    await confirm(picker, (await next(picker, warehouseId))!, 0, packing).expect(200);
+    expect(await orderOf(orderId)).toMatchObject({
+      status: 'cancelled',
+      pickedAt: null,
+      cancelledAt: expect.any(String),
+    });
   });
 
   it('moves the goods once when a task is confirmed again', async () => {

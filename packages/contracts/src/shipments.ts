@@ -13,6 +13,8 @@ export const SERVICE_LEVELS = ['economy', 'standard', 'express', 'same_day'] as 
 export type ServiceLevel = (typeof SERVICE_LEVELS)[number];
 export const serviceLevelSchema = z.enum(SERVICE_LEVELS);
 
+export const MAX_PARCELS = 50;
+
 /** `POST /api/shipments`. The shipment starts as `created`, without legs. */
 export const createShipmentSchema = z.object({
   /** Staff have to name the account. Ignored for customers, who only have one. */
@@ -20,7 +22,7 @@ export const createShipmentSchema = z.object({
   serviceLevel: serviceLevelSchema.default('standard'),
   origin: addressSchema,
   destination: addressSchema,
-  parcels: z.array(parcelSchema).min(1).max(50),
+  parcels: z.array(parcelSchema).min(1).max(MAX_PARCELS),
   /** The customer's own number, such as a purchase order. */
   customerRef: z.string().trim().min(1).max(100).optional(),
 });
