@@ -70,7 +70,9 @@ erDiagram
   order_lines ||--o{ pick_tasks : "picked by"
   stock_levels ||--o{ pick_tasks : "allocated to"
   orders ||--o{ packages : "packed into"
-  packages }o--o| shipments : "sent as"
+  packages ||--|{ package_lines : holds
+  skus ||--o{ package_lines : "packed as"
+  packages }|--|| shipments : "sent as"
 ```
 
 `stock_levels` has one row per SKU and bin, with `on_hand` and `reserved`.
@@ -163,6 +165,20 @@ task and `picked` after its last one.
   them. The stock still counts them, so the shelf has to be counted and adjusted. That
   works now, because nothing holds them any more.
 - A picker has one task at a time and can put it back.
+- When not one unit was found, the order ends as `cancelled`. There is nothing to pack,
+  and its reservations are gone already.
+
+### Packing
+
+`POST /api/orders/:id/pack` takes all packages of an order at once. Together they hold
+exactly what was picked, or the answer names each item that differs.
+
+- In the same transaction, `ShipmentsService.createIn` creates one shipment, from the
+  warehouse to the address of the order, with one parcel per package. Shipments know
+  nothing about orders. The number of the order is in the description of each parcel.
+- The goods stay reserved in the packing bin until they leave the building.
+- When the shipment is cancelled, the order stays `packed`, and
+  `POST /api/orders/:id/shipment` gives the same packages a new one.
 
 ## Fleet tables
 

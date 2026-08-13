@@ -4,7 +4,9 @@ import type {
   CustomerRef,
   ListOrdersQuery,
   OrderDetail,
+  OrderPackage,
   OrderPick,
+  OrderShipment,
   OrderSummary,
   Page,
 } from '@haulboard/contracts';
@@ -17,6 +19,7 @@ import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
 import { CustomersService } from '../customers/customers.service';
+import { ShipmentsService } from '../shipments/shipments.service';
 import { planPicks } from './pick-plan';
 import { SkusService } from './skus.service';
 import { StockService } from './stock.service';
@@ -26,11 +29,19 @@ const withWarehouse = {
   warehouse: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.OrderInclude;
 
+const skuRef = { id: true, code: true, name: true } satisfies Prisma.SkuSelect;
+
 const withLines = {
   ...withWarehouse,
+  packages: {
+    include: {
+      lines: { include: { sku: { select: skuRef } }, orderBy: { sku: { code: 'asc' } } },
+    },
+    orderBy: { number: 'asc' },
+  },
   lines: {
     include: {
-      sku: { select: { id: true, code: true, name: true } },
+      sku: { select: skuRef },
       picks: {
         include: {
           level: { select: { bin: { select: { id: true, code: true, zone: true, kind: true } } } },
@@ -43,7 +54,7 @@ const withLines = {
 
 type SummaryRow = Prisma.OrderGetPayload<{ include: typeof withWarehouse }>;
 type DetailRow = Prisma.OrderGetPayload<{ include: typeof withLines }>;
-type LockedOrder = Prisma.OrderGetPayload<{ include: { lines: true } }>;
+export type LockedOrder = Prisma.OrderGetPayload<{ include: { lines: true } }>;
 
 @Injectable()
 export class OrdersService {
@@ -53,6 +64,7 @@ export class OrdersService {
     private readonly warehouses: WarehousesService,
     private readonly skus: SkusService,
     private readonly stock: StockService,
+    private readonly shipments: ShipmentsService,
   ) {}
 
   async create(caller: Caller, input: CreateOrderInput): Promise<OrderDetail> {
@@ -117,6 +129,8 @@ export class OrdersService {
         pickedQuantity: picks.reduce((sum, pick) => sum + (pick.pickedQuantity ?? 0), 0),
       })),
       picks: seesAllAccounts(caller) ? toPicks(row) : undefined,
+      packages: row.packages.map(toPackage),
+      shipment: await this.shipmentOf(caller, row),
     };
   }
 
@@ -149,7 +163,8 @@ export class OrdersService {
     return this.get(caller, id);
   }
 
-  private async lock(tx: Tx, caller: Caller, id: string): Promise<LockedOrder> {
+  /** For a change of the order. Comes before the locks on shipments and stock. */
+  async lock(tx: Tx, caller: Caller, id: string): Promise<LockedOrder> {
     await tx.$queryRaw`SELECT 1 FROM orders WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
     const order = await tx.order.findFirst({
       where: scopeToTenant(caller, { id }),
@@ -157,6 +172,14 @@ export class OrdersService {
     });
     if (!order) throw new NotFoundError('Order');
     return order;
+  }
+
+  private async shipmentOf(caller: Caller, row: DetailRow): Promise<OrderShipment | null> {
+    // One shipment takes all packages of an order.
+    const [first] = row.packages;
+    if (!first) return null;
+    const { id, reference, status } = await this.shipments.get(caller, first.shipmentId);
+    return { id, reference, status };
   }
 }
 
@@ -173,7 +196,21 @@ function toSummary(row: SummaryRow, customer: CustomerRef): OrderSummary {
     shipTo: row.shipTo as unknown as Address,
     allocatedAt: row.allocatedAt?.toISOString() ?? null,
     pickedAt: row.pickedAt?.toISOString() ?? null,
+    packedAt: row.packedAt?.toISOString() ?? null,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toPackage({ lines, ...row }: DetailRow['packages'][number]): OrderPackage {
+  return {
+    id: row.id,
+    number: row.number,
+    weightGrams: row.weightGrams,
+    lengthMm: row.lengthMm,
+    widthMm: row.widthMm,
+    heightMm: row.heightMm,
+    lines: lines.map(({ sku, quantity }) => ({ sku, quantity })),
   };
 }
 
