@@ -19,6 +19,12 @@ export function createRoutes(sections: readonly Section[]): RouteObject[] {
         { path: 'sign-in', element: <SignInPage /> },
         { path: 'set-password', element: <SetPasswordPage /> },
         {
+          path: 'track/:token',
+          lazy: async () => ({
+            Component: (await import('../features/tracking/TrackPage')).TrackPage,
+          }),
+        },
+        {
           element: <RequireSession />,
           children: [
             {

@@ -82,6 +82,24 @@ async function issueInvoice(
   return number;
 }
 
+/** Asks the mock carriers for prices, and books the first one. */
+async function bookShipment(page: Page, baseURL: string) {
+  const headers = { origin: new URL(baseURL).origin };
+  const parcels = [{ weightGrams: 5_000, lengthMm: 400, widthMm: 300, heightMm: 200 }];
+  const quoted = await page.request.post('/api/quotes', {
+    headers,
+    data: { origin: warehouse, destination: shop, parcels },
+  });
+  expect(quoted.status(), await quoted.text()).toBe(201);
+  const quote = (await quoted.json()) as { id: string; options: { id: string }[] };
+  const booked = await page.request.post(`/api/quotes/${quote.id}/book`, {
+    headers,
+    data: { optionId: quote.options[0]!.id },
+  });
+  expect(booked.status(), await booked.text()).toBe(201);
+  return (await booked.json()) as { id: string; reference: string };
+}
+
 test('a customer finds a shipment and cancels it', async ({ page, baseURL }) => {
   await page.goto('/shipments');
   await expect(page.getByLabel('Email')).toBeVisible();
@@ -125,6 +143,31 @@ test('a customer finds a shipment and cancels it', async ({ page, baseURL }) => 
   await page.getByLabel('Status').selectOption('Delivered');
   await expect(page.getByText('No shipments match these filters')).toBeVisible();
   await picture(page, 'shipments-no-match');
+});
+
+test('somebody without a login follows a shipment', async ({ page, baseURL }) => {
+  await signIn(page, FERNWOOD, '/shipments');
+  const { id, reference } = await bookShipment(page, baseURL!);
+  await page.goto(`/shipments/${id}`);
+  await page.getByRole('button', { name: 'Tracking link' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Create link' }).click();
+  const link = dialog.getByLabel('Link');
+  await expect(link).toHaveValue(/\/track\//);
+  await picture(page, 'tracking-link', { wholePage: false });
+  const url = await link.inputValue();
+
+  await page.context().clearCookies();
+  await page.goto(url);
+  await expect(page.getByRole('heading', { name: reference })).toBeVisible();
+  await expect(page.getByText('Sacramento, CA')).toBeVisible();
+  await expect(page.getByText('Expected')).toBeVisible();
+  await expect(page.getByText(/Harbor Avenue|Fernwood|95814/)).toHaveCount(0);
+  await picture(page, 'track');
+
+  await page.goto('/track/no-such-link');
+  await expect(page.getByRole('heading', { name: 'This link does not work' })).toBeVisible();
+  await picture(page, 'track-dead-link');
 });
 
 test('a customer saves an address', async ({ page }) => {

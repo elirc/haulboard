@@ -83,6 +83,9 @@ features need the same thing, move it to `components/` or `api/`.
 A section about the person's own account or route gets `personal: true`, which hides it
 from admins.
 
+A page that works without a login is not a section. Put its route next to `track/:token` in
+`src/app/routes.tsx` and use `EntryPage` as its frame.
+
 The link shows up for the roles you listed, and other roles get an explanation if
 they type the address. Admins see everything. This is a help for people, not
 protection: the API checks every request. For a page that fewer roles may open
