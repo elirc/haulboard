@@ -112,6 +112,11 @@ Rows that belong to a customer carry `customer_id`. Customer users see one
 account. Staff see all accounts their role allows. Scoping happens in the
 application; see [ADR 0002](adr/0002-application-level-tenancy.md).
 
+One page is open to anybody who has its address: `/track/:token`, for the people who wait
+for a shipment. `modules/tracking/links` makes the links, and `tracked-shipment.ts` names
+every field that a stranger gets. It has cities, dates and statuses, and no names, no
+streets and no text that somebody typed.
+
 ## Observability
 
 Logs are JSON with a request or job correlation id. `/health/live` reports that

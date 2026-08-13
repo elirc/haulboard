@@ -34,6 +34,7 @@ erDiagram
   shipments ||--|{ parcels : contains
   shipments ||--o{ shipment_status_history : records
   shipments ||--o{ tracking_events : "tracked by"
+  shipments ||--o| tracking_links : "followed by"
   shipment_legs }o--o| carriers : "moved by"
   shipment_legs ||--o| carrier_labels : has
 ```
@@ -50,6 +51,7 @@ erDiagram
 | `parcels` | Weight in grams, size in millimetres |
 | `shipment_status_history` | From (empty for the creation), to, source, who, when it happened, when we heard |
 | `tracking_events` | About 10 per shipment. By far the largest table |
+| `tracking_links` | Token of the public page of a shipment. At most one per shipment, deleted when somebody turns it off |
 
 ## Warehouse tables
 
