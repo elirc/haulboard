@@ -22,7 +22,10 @@ export interface InvoiceView {
   customerId: string;
   /** The customer on the day of issue. */
   billedTo: { name: string; email: string };
-  /** `overdue` from the day after `dueDate`. A part that is paid does not change it. */
+  /**
+   * `overdue` from the day after `dueDate`, unless payments for all of it are under way.
+   * Paying a part does not change it.
+   */
   status: InvoiceStatus;
   currency: string;
   totalCents: number;

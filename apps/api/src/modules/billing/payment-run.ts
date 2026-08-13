@@ -17,9 +17,16 @@ const MAX_WAIT_MS = 60 * 60_000;
 const TRIES_BEFORE_ALARM = 8;
 
 /**
- * Sends new payments to the provider, and the ones that got no answer once more. It never
- * gives up on those: the money may be taken, so `failed` would be a guess, and the customer
- * would pay again. Repeating is safe, because the provider knows the id.
+ * How long after the first call we repeat a payment. The provider remembers an id for 24
+ * hours. After that the same id is a new payment, and the customer would pay twice.
+ */
+export const REPEAT_SAFE_MS = 20 * 60 * 60_000;
+
+/**
+ * Sends new payments to the provider, and the ones that got no answer once more, for as long
+ * as that is safe. After that they stay `pending` until a person has asked the provider.
+ * They never become `failed` here: the money may be taken, so that would be a guess, and the
+ * customer would pay again.
  */
 @Injectable()
 export class PaymentRun implements JobProcessor, OnModuleInit {
@@ -45,6 +52,16 @@ export class PaymentRun implements JobProcessor, OnModuleInit {
 
   /** Everything that is due at `now`. Two runs at the same time are fine. */
   async run(now: Date): Promise<void> {
+    // Before the claim. After a long stop of our own, an old payment can be due as well.
+    const tooOld = await this.repository.stopAsking(new Date(now.getTime() - REPEAT_SAFE_MS));
+    for (const { id, invoiceId } of tooOld) {
+      this.logger.error({
+        message: 'Payment without an answer. It is not safe to ask again: call the provider',
+        paymentId: id,
+        invoiceId,
+      });
+    }
+
     const claimedUntil = new Date(now.getTime() + CLAIM_MS);
     const due = await this.repository.claimDue(now, claimedUntil, BATCH_SIZE);
     await Promise.all(due.map((payment) => this.charge(payment, now)));

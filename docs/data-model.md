@@ -245,8 +245,12 @@ invoice is `paid` when all of it is. Paid in part, it stays `issued` or `overdue
 
 - The browser sends an `Idempotency-Key`. The same key again is the same payment.
 - When the provider does not answer, we repeat the payment with the same id, at first after
-  15 seconds and later every hour. It never becomes `failed` without an answer, because the
-  money may be taken.
+  15 seconds and later every hour. We stop 20 hours after the first call, because the
+  provider forgets an id after a day, and would then take the money again.
+- Without an answer, a payment never becomes `failed`, because the money may be taken. After
+  the 20 hours it stays `pending`, without a `next_try_at`, until somebody has asked the
+  provider. Its amount stays set aside.
+- An invoice does not become `overdue` while payments for all of it are under way.
 - We never see a card number, only a token, and we erase that with the answer.
 
 The provider is a mock. Set `PAYMENT_FAILURES` to `flaky` or `down` to see it fail.

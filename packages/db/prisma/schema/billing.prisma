@@ -166,8 +166,11 @@ model Payment {
   /// Why the provider said no. The customer reads this.
   failureReason  String?       @map("failure_reason")
   attempts       Int           @default(0)
-  /// While a worker is busy with it: when somebody else may take over.
-  nextTryAt      DateTime      @map("next_try_at") @db.Timestamptz(3)
+  /// The first call to the provider. For a day after that, the same id is the same payment.
+  askedAt        DateTime?     @map("asked_at") @db.Timestamptz(3)
+  /// While a worker is busy with it: when somebody else may take over. A `pending` payment
+  /// without it is too old to ask again, and waits for a person.
+  nextTryAt      DateTime?     @map("next_try_at") @db.Timestamptz(3)
   /// Why the last try got no answer.
   lastError      String?       @map("last_error")
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)

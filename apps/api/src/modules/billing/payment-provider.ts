@@ -21,6 +21,9 @@ export abstract class PaymentProvider {
    * Takes the money, or says why not. Throws when there was no answer: the money may be
    * taken or not. Then call it again with the same id. A payment that the provider already
    * has gets the same answer as before, and no money is taken twice.
+   *
+   * That is only true while the provider remembers the id: we count on 24 hours after the
+   * first call. Look this up for a real provider, and change `REPEAT_SAFE_MS` to match.
    */
   abstract charge(payment: CardPayment, signal: AbortSignal): Promise<PaymentResult>;
 }
