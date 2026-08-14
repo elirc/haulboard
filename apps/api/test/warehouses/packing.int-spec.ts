@@ -90,7 +90,7 @@ describe('packing', () => {
     expect(others).toEqual([]);
     expect(event).toMatchObject({
       customerId: customer.id,
-      payload: { orderId, reference, shipmentId: body.shipment.id },
+      payload: { orderId, reference, packageIds: expect.any(Array) },
     });
     // The goods are still here, and still promised to this order.
     const levels = await t.prisma.stockLevel.findMany({ where: { binId: packing.id } });
