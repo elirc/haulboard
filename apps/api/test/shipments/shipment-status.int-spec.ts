@@ -293,11 +293,24 @@ describe('ShipmentStatusService', () => {
   describe('assertCanLeave', () => {
     const check = (id: string) =>
       prisma.transaction((tx) => service.assertCanLeave(tx, dispatcher, id));
+    const buyLabel = (legId: string) =>
+      t.prisma.shipmentLeg.update({
+        where: { id: legId },
+        data: { trackingNumber: `TEST-${randomUUID()}` },
+      });
 
-    it('lets goods go for a shipment that is booked or on its way', async () => {
-      const { id, legIds } = await bookedShipment(t, customerId);
+    it('waits for the label of the leg that goes first, and only for that one', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId, ['pronghorn', 'tidewater']);
+      await expect(check(id)).rejects.toMatchObject({ status: 409, code: 'label_not_ready' });
+      await buyLabel(legIds[0]!);
       await expect(check(id)).resolves.toBeUndefined();
-      await report(legIds[0]!, 'in_transit', 1);
+    });
+
+    it('does not stop goods that are gone already, also when they have a problem', async () => {
+      const { id, legIds } = await bookedShipment(t, customerId);
+      await report(legIds[0]!, 'picked_up', 1);
+      await expect(check(id)).resolves.toBeUndefined();
+      await report(legIds[0]!, 'exception', 2);
       await expect(check(id)).resolves.toBeUndefined();
     });
 
@@ -339,7 +352,8 @@ describe('ShipmentStatusService', () => {
     });
 
     it('makes a cancellation wait until the goods have left', async () => {
-      const { id } = await bookedShipment(t, customerId);
+      const { id, legIds } = await bookedShipment(t, customerId);
+      await buyLabel(legIds[0]!);
       const order: string[] = [];
       let cancelling: Promise<unknown> = Promise.resolve();
       await prisma.transaction(async (tx) => {
