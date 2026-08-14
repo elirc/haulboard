@@ -239,6 +239,7 @@ signature, recipient name, time.
 | `carriers` | Pronghorn, Tidewater, Kestrel and our own fleet |
 | `carrier_calls` | One row per outbound call: operation, duration, outcome |
 | `carrier_labels` | One per leg that an outside carrier moves: state, the document, and why the last try failed. The tracking number is on the leg |
+| `tracking_polls` | When we last asked Tidewater about a leg, and saved the answer |
 | `inbound_webhook_receipts` | Raw body, signature and processing state of each carrier webhook, repeats included |
 | `webhook_subscriptions` | Customer URL, event types, signing secret, status, and since when it fails |
 | `webhook_deliveries` | One per event and subscription, with attempts, next try and the last answer. Also the queue for them |
@@ -327,6 +328,7 @@ The `housekeeping` job runs once a day and deletes in batches:
 | `processed_events` | after 30 days | Without its marker, an event could be handled twice. Repeats come within hours, except when somebody starts an old failed job again |
 | `sessions`, `password_tokens` | when they have expired | They no longer work |
 | `carrier_calls` | after 30 days | Long enough to compare a bad week with the one before it |
+| `tracking_polls` | after 3 days | A leg on its way gets a new time every few minutes, so an old one belongs to a leg that we no longer ask about |
 | `inbound_webhook_receipts` | after 30 days when processed, after 90 when failed, never while pending | The events live on in `tracking_events`. A failed receipt is the only copy of its events |
 | `webhook_deliveries` | after 30 days | Long enough to look into a problem. The last try comes within three days, so what is still queued then belongs to a webhook that is off |
 | `webhook_dead_letters` | after 90 days | A receiver has little use for an event that is older than that |
