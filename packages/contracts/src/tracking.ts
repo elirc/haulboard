@@ -1,7 +1,10 @@
 import type { Address } from './common';
 import type { ShipmentStatus } from './shipment-status';
 
-/** `POST /api/shipments/:id/tracking-link`. Anybody who has the address can open it. */
+/**
+ * `POST /api/shipments/:id/tracking-link`. Anybody who has the address can open it, until
+ * 90 days after the shipment was delivered or cancelled.
+ */
 export interface TrackingLink {
   url: string;
   createdAt: string;

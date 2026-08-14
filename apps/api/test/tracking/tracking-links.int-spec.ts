@@ -1,4 +1,4 @@
-import type { TrackingLink } from '@haulboard/contracts';
+import type { ShipmentStatus, TrackingLink } from '@haulboard/contracts';
 import { ShipmentStatusService } from '../../src/modules/shipments/shipment-status.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
@@ -79,6 +79,28 @@ describe('tracking links', () => {
         });
         expect(answer.headers['cache-control']).toBe('no-store');
       }
+    });
+
+    it('works until 90 days after the end of the journey', async () => {
+      const { id } = await bookedShipment(t, customerId);
+      const token = tokenOf(await makeLink(id));
+      const since = (status: ShipmentStatus, daysAgo: number) =>
+        t.prisma.shipment.update({
+          where: { id },
+          data: { status, statusOccurredAt: new Date(Date.now() - daysAgo * 24 * 60 * 60_000) },
+        });
+
+      for (const status of ['delivered', 'cancelled'] as const) {
+        await since(status, 89);
+        await open(token).expect(200);
+        await since(status, 91);
+        const { body } = await open(token).expect(404);
+        expect(body.error.message).toBe('Tracking link not found');
+        expect((await client.get(linkUrl(id)).expect(200)).body).toEqual({ link: null });
+        await client.post(linkUrl(id)).expect(409);
+      }
+      await since('exception', 200);
+      await open(token).expect(200);
     });
 
     it('is limited to 60 requests a minute for one address', async () => {
