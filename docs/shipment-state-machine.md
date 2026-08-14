@@ -58,9 +58,9 @@ A shipment is booked with one option of a quote, see `QuotesService`:
   that the warehouse packed. Then `POST /api/quotes/:id/book` books that one.
 
 Before goods leave a warehouse, `ShipmentStatusService.assertCanLeave()` checks that the
-shipment is booked and that no leg waits for a dispatcher. It keeps the shipment locked, so
-a cancellation waits until the goods are gone, and is then judged by the same rules as
-always.
+shipment is booked, that no leg waits for a dispatcher, and that the first leg has its
+label. It keeps the shipment locked, so a cancellation waits until the goods are gone, and
+is then judged by the same rules as always.
 
 ## Skipped steps
 
