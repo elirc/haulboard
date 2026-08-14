@@ -54,6 +54,9 @@ every consumer has moved.
 
 ### Notes
 
+- **Webhooks only.** `tracking.event_recorded` is about events that a carrier sends us. The
+  ones that we find by polling are in `tracking_events` as well, but they have no event of
+  their own. What they change shows up as `shipment.status_changed` and the others, as always.
 - **Places, not people.** Events are kept, relayed and sent to customers, so
   `shipment.created` carries places without names, streets or phone numbers.
 - **One change, sometimes two events.** Every transition publishes
@@ -200,7 +203,7 @@ that the delivery is marked as `failed`, and a copy goes to `webhook_dead_letter
 | `outbox-relay` | repeatable job | Moves outbox rows to consumer queues |
 | `events.<consumer>` | relay | One per consumer in the table above |
 | `carrier-labels` | events | Buys, fetches and voids labels. See [how we get labels](carriers/README.md#how-we-get-labels) |
-| `carrier-polling` | repeatable job | Polls carriers that have no webhooks |
+| `carrier-polling` | repeatable job | Asks Tidewater for news every five minutes. See [how we poll](carriers/README.md#how-we-poll-tidewater) |
 | `inbound-webhooks` | API | Processes stored carrier webhook receipts |
 | `webhook-delivery` | repeatable job | Sends the customer webhooks that are due |
 | `messages` | repeatable job | Sends the emails and texts that are due |

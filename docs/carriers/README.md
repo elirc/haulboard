@@ -157,6 +157,37 @@ WHERE status = 'failed' AND received_at > now() - interval '1 day';
 The sweep takes receipts that are more than 30 minutes old. It also finds the ones whose
 job got lost, because we stopped at a bad moment or Redis lost its data.
 
+## How we poll Tidewater
+
+Tidewater sends no webhooks, so the job `carrier-polling` asks every five minutes. The code is
+in `apps/api/src/modules/tracking/polling`.
+
+1. The shipments module lists the legs that can still have news: on their way, with a status
+   that is less than 60 days old, or delivered in the last two days.
+2. The job asks for 50 of them at a time, which is one call. `since` is the time of the last
+   poll, minus 15 minutes because clocks differ. A leg that we never asked about gets all of
+   its events. The adapter turns the times into local time in Chicago and back.
+3. The events of a leg are stored in one transaction. The ones that we have already do
+   nothing.
+4. In the same transaction, the leg takes the status of the last new event in the answer, with
+   the time of the poll. The poller sets it itself through `ShipmentStatusService`, so there is
+   no `tracking.event_recorded`.
+5. The time of the poll is saved in `tracking_polls`, one row for each leg.
+
+When a call fails, the job stops, and the next one starts with the legs that have waited
+longest. When Tidewater says that we ask too much, a job named `resume` goes on after one
+minute, then two, then four. After that it is time for the next round anyway.
+
+A leg whose events cannot be saved does not hold up the others. The job fails in the end, so
+that it shows, and the next round asks for the same events again.
+
+An event that the adapter cannot read is only a line in the log. To get it after a bug is
+fixed, delete the row of the leg. The next poll then asks for all of its events once more.
+
+```sql
+DELETE FROM tracking_polls WHERE leg_id = '…';
+```
+
 ## In tests
 
 Every carrier is also a package that starts the real mock inside the test process,
