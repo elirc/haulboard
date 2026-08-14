@@ -38,7 +38,7 @@ model Quote {
   options     QuoteOption[]
   /// Once the quote is booked
   shipment    Shipment?     @relation("BookedQuote")
-  forShipment Shipment?     @relation("QuotesForShipment", fields: [forShipmentId], references: [id])
+  forShipment Shipment?     @relation("QuotesForShipment", fields: [forShipmentId], references: [id], onDelete: Restrict)
 
   @@index([customerId, createdAt(sort: Desc)])
   @@map("quotes")
