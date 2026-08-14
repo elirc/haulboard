@@ -163,13 +163,16 @@ ends the old one at once.
 Any 2xx within 5 seconds counts as delivered. Everything else is a failed try, redirects
 included. Failed deliveries are retried after 1 minute, 5 minutes, 30 minutes, 2 hours
 and 12 hours, with jitter. `Retry-After` can make a wait longer, up to 12 hours. After
-that the delivery is marked as `failed`. Moving it to `webhook_dead_letters` comes later.
+that the delivery is marked as `failed`, and a copy goes to `webhook_dead_letters`.
 
 - **Paused or disabled.** What is waiting stays, and continues when the webhook is on
   again. Events that happen in between are not sent at all, also not later. The API says so
   in `notice` while a webhook is off.
 - **Disabled by us.** That happens after 20 failed tries in a row over at least three
   days. The users of the account get an email.
+- **Sent again.** Admins find what failed for good in `GET /api/admin/webhook-dead-letters`
+  and put it back in the queue with `POST …/:id/redeliver`. It goes out with the same ids and
+  all of its tries, once the webhook is on.
 - **Test.** Goes out once, also while the webhook is off, and does not count as a failure.
 
 ## Queues
