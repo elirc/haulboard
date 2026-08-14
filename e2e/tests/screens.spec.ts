@@ -157,6 +157,12 @@ test('somebody without a login follows a shipment', async ({ page, baseURL }) =>
   await picture(page, 'tracking-link', { wholePage: false });
   const url = await link.inputValue();
 
+  await dialog.getByRole('button', { name: 'Turn off' }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await picture(page, 'tracking-link-turn-off', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Keep it' }).click();
+  await expect(link).toHaveValue(url);
+
   await page.context().clearCookies();
   await page.goto(url);
   await expect(page.getByRole('heading', { name: reference })).toBeVisible();

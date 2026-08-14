@@ -373,6 +373,13 @@ describe('the tracking link', () => {
     expect(await navigator.clipboard.readText()).toBe(URL);
 
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(screen.getByRole('dialog', { name: 'Turn off this link?' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByLabelText('Link')).toHaveValue(URL);
+
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
     expect(await screen.findByRole('button', { name: 'Create link' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Link')).not.toBeInTheDocument();
     expect(calls.filter((call) => call.endsWith('tracking-link'))).toEqual([

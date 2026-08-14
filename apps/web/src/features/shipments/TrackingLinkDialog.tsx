@@ -1,6 +1,6 @@
 import type { ShipmentDetail, TrackingLink, TrackingLinkState } from '@haulboard/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import {
   Button,
@@ -22,6 +22,7 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
   const path = `/api/shipments/${shipment.id}/tracking-link`;
   const queryKey = ['/api/shipments', shipment.id, 'tracking-link'];
   const field = useRef<HTMLInputElement>(null);
+  const [turningOff, setTurningOff] = useState(false);
   const client = useQueryClient();
   const toast = useToast();
 
@@ -36,12 +37,12 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
     mutationFn: () => api.delete<void>(path),
     onSuccess: () => {
       show(null);
+      setTurningOff(false);
       toast('The link no longer works');
     },
   });
 
   const link = state.data?.link;
-  const busy = create.isPending || turnOff.isPending;
 
   async function copy(url: string) {
     try {
@@ -53,8 +54,35 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
     }
   }
 
+  // A dialog of its own, so that the focus goes to "Keep it" and the question is read out.
+  if (turningOff) {
+    return (
+      <Dialog
+        key="turn-off"
+        title="Turn off this link?"
+        description={
+          <p>
+            It stops working for everybody who has it. That cannot be undone: the next link has
+            another address.
+          </p>
+        }
+        closeLabel="Keep it"
+        busy={turnOff.isPending}
+        onClose={() => setTurningOff(false)}
+        action={
+          <Button variant="danger" busy={turnOff.isPending} onClick={() => turnOff.mutate()}>
+            Turn off
+          </Button>
+        }
+      >
+        <FormError error={turnOff.error} />
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog
+      key="link"
       title={`Tracking link for ${shipment.reference}`}
       description={
         <p>
@@ -63,12 +91,17 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
         </p>
       }
       closeLabel="Close"
-      busy={busy}
+      busy={create.isPending}
       onClose={onClose}
       action={
         link ? (
           <>
-            <Button variant="danger" busy={busy} onClick={() => turnOff.mutate()}>
+            <Button
+              onClick={() => {
+                turnOff.reset();
+                setTurningOff(true);
+              }}
+            >
               Turn off
             </Button>
             <Button variant="primary" onClick={() => void copy(link.url)}>
@@ -77,14 +110,14 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
           </>
         ) : (
           state.data && (
-            <Button variant="primary" busy={busy} onClick={() => create.mutate()}>
+            <Button variant="primary" busy={create.isPending} onClick={() => create.mutate()}>
               Create link
             </Button>
           )
         )
       }
     >
-      <FormError error={create.error ?? turnOff.error} />
+      <FormError error={create.error} />
       {state.isPending && <Loading />}
       {!state.data && state.error && (
         <ErrorState error={state.error} onRetry={() => state.refetch()} />
@@ -93,8 +126,7 @@ export function TrackingLinkDialog({ shipment, onClose }: TrackingLinkDialogProp
         <>
           <TextField ref={field} label="Link" value={link.url} readOnly />
           <p>
-            Turn it off when it got into the wrong hands. That cannot be undone: the next link has
-            another address.
+            It works until 90 days after the delivery. Turn it off when it got into the wrong hands.
           </p>
         </>
       )}
