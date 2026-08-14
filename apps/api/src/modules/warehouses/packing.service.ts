@@ -68,7 +68,6 @@ export class PackingService {
           orderId: id,
           reference,
           packageIds: created.map(({ id: packageId }) => packageId),
-          shipmentId,
         },
       });
     });
