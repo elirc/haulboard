@@ -51,7 +51,7 @@ erDiagram
 | `parcels` | Weight in grams, size in millimetres |
 | `shipment_status_history` | From (empty for the creation), to, source, who, when it happened, when we heard |
 | `tracking_events` | About 10 per shipment. By far the largest table |
-| `tracking_links` | Token of the public page of a shipment. At most one per shipment, deleted when somebody turns it off |
+| `tracking_links` | Token of the public page of a shipment. At most one per shipment, deleted when somebody turns it off. It opens nothing from 90 days after the end of the journey |
 
 ## Warehouse tables
 
