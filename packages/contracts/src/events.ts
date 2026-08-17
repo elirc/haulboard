@@ -23,6 +23,11 @@ export interface DomainEventPayloads {
     deliveredAt: string;
     legIds: string[];
     promisedDate: string | null;
+    /**
+     * A dispatcher had reopened the shipment, so this is a real second delivery and not a
+     * copy of the first event. Missing in events from before August 17.
+     */
+    deliveredBefore?: boolean;
   };
   'shipment.exception': { reference: string; reason: string; legId: string | null };
   'shipment.cancelled': {

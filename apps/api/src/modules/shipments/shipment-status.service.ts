@@ -404,6 +404,7 @@ export class ShipmentStatusService {
           legIds,
           deliveredAt: occurredAt.toISOString(),
           promisedDate: shipment.promisedAt?.toISOString() ?? null,
+          deliveredBefore: (await this.lastReopened(tx, shipment.id)) !== null,
         },
       });
     } else if (to === 'exception') {

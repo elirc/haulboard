@@ -34,7 +34,7 @@ every consumer has moved.
 | `shipment.created` | shipments | reference, origin, destination (city, region, postal code, country) | none yet |
 | `shipment.booked` | shipments | reference, legs, service level | carriers (labels), webhooks, notifications |
 | `shipment.status_changed` | shipments | from, to, occurredAt, source | webhooks, notifications, reporting |
-| `shipment.delivered` | shipments | deliveredAt, legs, promisedDate | billing, webhooks, notifications, reporting |
+| `shipment.delivered` | shipments | deliveredAt, legs, promisedDate, deliveredBefore | billing, webhooks, notifications, reporting |
 | `shipment.exception` | shipments | reason, legId | webhooks, notifications |
 | `shipment.cancelled` | shipments | reference, reason, cancelledBy (customer, staff or system) | carriers (void label), billing, webhooks, notifications |
 | `shipment.legs_changed` | shipments | reference, legs (the new ones) | carriers (labels) |
@@ -67,8 +67,8 @@ every consumer has moved.
   the customer. A failed `void` changes no status. In the event, `reason` is what the
   carrier said, and only for our staff.
 - **Delivered twice.** A dispatcher can reopen a delivered shipment, so
-  `shipment.delivered` can be published twice for real. Billing creates a
-  shipment's delivery charges once.
+  `shipment.delivered` can be published twice for real. The second one has
+  `deliveredBefore: true`. Billing creates a shipment's delivery charges once.
 - **Billing looks at the shipment as it is now.** If a delivered shipment was reopened
   before billing got to the event, nothing is charged, and the next delivery counts. A
   cancelled shipment costs a fee when `cancelledBy` is `customer` and one of its legs
@@ -78,6 +78,15 @@ every consumer has moved.
 - **No person.** Events do not say who was behind a change, because customers receive
   some of them. So the audit log is not a consumer. A service that makes a decision
   writes the audit row itself, in the same transaction.
+
+### Changes to payloads
+
+New fields keep the version, so an event can still be without them: the outbox and the
+queues hold events from before the change.
+
+| Since | Event | Version | Change |
+| --- | --- | --- | --- |
+| 17 Aug | `shipment.delivered` | 1 | New: `deliveredBefore`. Read a missing value as `false` |
 
 ### Which events become notifications
 

@@ -208,13 +208,21 @@ describe('ShipmentStatusService', () => {
       decision: 'ignore',
       shipmentStatus: 'exception',
     });
-    const delivered = async () =>
-      (await eventTypes(id)).filter((type) => type === 'shipment.delivered').length;
-    expect(await delivered()).toBe(1);
+    const deliveries = async () => {
+      const events = await t.prisma.outboxEvent.findMany({
+        where: { aggregateId: id, type: 'shipment.delivered' },
+        orderBy: { id: 'asc' },
+      });
+      return events.map(({ payload }) => payload);
+    };
+    expect(await deliveries()).toMatchObject([{ deliveredBefore: false }]);
 
-    // The second attempt is a new delivery.
+    // The second attempt is a new delivery, and the event says so.
     expect((await report(leg, 'delivered', 10)).shipmentStatus).toBe('delivered');
-    expect(await delivered()).toBe(2);
+    expect(await deliveries()).toMatchObject([
+      { deliveredBefore: false },
+      { deliveredBefore: true },
+    ]);
   });
 
   it('puts a problem between two legs on the leg that should go next', async () => {
