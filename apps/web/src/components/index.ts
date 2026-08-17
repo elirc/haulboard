@@ -12,6 +12,7 @@ export { FormError } from './FormError';
 export { Loading } from './Loading';
 export { LoadMore } from './LoadMore';
 export { PageHeader } from './PageHeader';
+export { Pager } from './Pager';
 export { SelectField, type SelectOption } from './SelectField';
 export { StatusBadge, shipmentStatusLabel } from './StatusBadge';
 export { Table, type Column } from './Table';

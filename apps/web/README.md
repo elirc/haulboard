@@ -95,7 +95,9 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 
 - Read with `useQuery` and `api.get`. Use the path and the filters as the query
   key: `['/api/shipments', id]`. Pass on the `signal`.
-- Read lists with `useCursorList`.
+- Read lists with `useCursorList` and `LoadMore`. Billing has page numbers instead: use
+  `usePagedList` and `Pager` there. The type in the contract says which one it is, `Page`
+  or `OffsetPage`.
 - Keep the filters of a list in the address, with `useUrlFilters` and `FilterBar`. See
   `src/features/customers/CustomersPage.tsx`.
 - Write with `useMutation` and `api.post`, then invalidate what changed:
@@ -117,6 +119,7 @@ the API, so the page for customer webhooks belongs under `/settings/webhooks`.
 | `Card`                     | A group of facts or fields. Not around a table, which has its own border                                                                              |
 | `Table`                    | Any list. The first column names the row and links to its page. A phone shows about three columns, so put the status early and mark extras `wideOnly` |
 | `LoadMore`                 | Under a table that has more rows: `<LoadMore {...list} />`                                                                                            |
+| `Pager`                    | Under a table that has page numbers: `<Pager {...list} label="invoices" onPage={...} />`                                                              |
 | `TextField`, `SelectField` | Every field. They connect the label, the hint and the error                                                                                           |
 | `Button`                   | Something happens here. One `primary` per page, `danger` for what cannot be undone                                                                    |
 | `ButtonLink`               | Goes to another page, but matters as much as a button                                                                                                 |

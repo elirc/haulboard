@@ -5,6 +5,7 @@ const LOCALE = 'en-US';
 
 const dateTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
 const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' });
+const day = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeZone: 'UTC' });
 const weight = new Intl.NumberFormat(LOCALE, {
   style: 'unit',
   unit: 'kilogram',
@@ -15,6 +16,8 @@ const weight = new Intl.NumberFormat(LOCALE, {
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 /** `Jul 2, 2026`, in the time zone of the device. */
 export const formatDate = (iso: string) => date.format(new Date(iso));
+/** `Jul 2, 2026` for a calendar day (`2026-07-02`), the same in every time zone. */
+export const formatDay = (isoDay: string) => day.format(new Date(isoDay));
 
 export const formatWeight = (grams: number) => weight.format(grams / 1000);
 
