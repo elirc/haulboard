@@ -1,9 +1,14 @@
-import { formatDimensions, formatMoney, formatWeight, startOfDay } from './format';
+import { formatDay, formatDimensions, formatMoney, formatWeight, startOfDay } from './format';
 
 it('writes amounts in the units people use', () => {
   expect(formatWeight(12_440)).toBe('12.4 kg');
   expect(formatDimensions(600, 400, 305)).toBe('60 × 40 × 30.5 cm');
   expect(formatMoney(123_450, 'USD')).toBe('$1,234.50');
+});
+
+it('keeps a calendar day, also west of London', () => {
+  // As a moment, this is still 30 August in Chicago.
+  expect(formatDay('2026-08-31')).toBe('Aug 31, 2026');
 });
 
 describe('startOfDay', () => {
