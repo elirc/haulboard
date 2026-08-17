@@ -12,6 +12,7 @@ const customer: CustomerView = {
   currency: 'USD',
   billingEmail: 'billing@test.example',
   paymentTermsDays: 30,
+  billingCycle: 'monthly',
   createdAt: '2026-06-24T09:00:00.000Z',
 };
 const warehouse: SavedAddress = {

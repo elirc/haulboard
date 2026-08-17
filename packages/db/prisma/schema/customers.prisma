@@ -6,6 +6,14 @@ enum CustomerStatus {
   @@map("customer_status")
 }
 
+enum BillingCycle {
+  monthly
+  /// An invoice after each delivery. What comes later goes on the next one.
+  per_delivery
+
+  @@map("billing_cycle")
+}
+
 model Customer {
   id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code             String         @unique
@@ -16,6 +24,7 @@ model Customer {
   currency         String         @default("USD") @db.Char(3)
   billingEmail     String         @map("billing_email")
   paymentTermsDays Int            @default(30) @map("payment_terms_days")
+  billingCycle     BillingCycle   @default(monthly) @map("billing_cycle")
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 

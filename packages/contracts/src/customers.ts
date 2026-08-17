@@ -4,6 +4,13 @@ import { addressSchema, pageQuerySchema, searchSchema, type Address } from './co
 export const CUSTOMER_STATUSES = ['active', 'suspended', 'closed'] as const;
 export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
 
+/**
+ * When an account gets its invoices: once a month, or after each delivery. With
+ * `per_delivery`, charges that come later wait for the next invoice.
+ */
+export const BILLING_CYCLES = ['monthly', 'per_delivery'] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
 /** Enough to name an account in a list or a heading. */
 export interface CustomerRef {
   id: string;
@@ -18,6 +25,7 @@ export interface CustomerView extends CustomerRef {
   currency: string;
   billingEmail: string;
   paymentTermsDays: number;
+  billingCycle: BillingCycle;
   createdAt: string;
 }
 
@@ -44,6 +52,7 @@ export const createCustomerSchema = z.object({
     .regex(/^[A-Z]{3}$/, 'Use a three-letter currency code')
     .default('USD'),
   paymentTermsDays: z.number().int().min(0).max(120).default(30),
+  billingCycle: z.enum(BILLING_CYCLES).default('monthly'),
 });
 /** What the client sends. */
 export type CreateCustomerRequest = z.input<typeof createCustomerSchema>;

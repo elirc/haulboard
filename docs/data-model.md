@@ -40,7 +40,7 @@ erDiagram
 
 | Table | Notes |
 | --- | --- |
-| `customers` | Account. `code`, billing terms, currency, status |
+| `customers` | Account. `code`, billing terms, currency, status. `billing_cycle` says whether it gets an invoice each month or after each delivery |
 | `users` | One role each. `customer_id` is set only for the `customer` role. No password hash until the user has chosen a password |
 | `sessions` | Hash of the session token, expiry, last seen |
 | `password_tokens` | Hash of the token in a set-password link, the admin who made it, expiry. At most one per user, deleted when used or when that admin leaves |
