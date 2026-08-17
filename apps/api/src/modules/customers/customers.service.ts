@@ -144,6 +144,7 @@ function toView(customer: Customer): CustomerView {
     currency: customer.currency,
     billingEmail: customer.billingEmail,
     paymentTermsDays: customer.paymentTermsDays,
+    billingCycle: customer.billingCycle,
     createdAt: customer.createdAt.toISOString(),
   };
 }

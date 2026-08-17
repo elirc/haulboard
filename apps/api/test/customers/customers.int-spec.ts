@@ -70,10 +70,25 @@ describe('customers', () => {
         billingEmail: 'billing@marlow.example',
         currency: 'USD',
         paymentTermsDays: 30,
+        billingCycle: 'monthly',
       });
       expect(await auditRows(res.body.id)).toEqual([
         { action: 'customer.created', actorId: admin.userId, details: { code } },
       ]);
+    });
+
+    it('takes an account that wants an invoice after each delivery', async () => {
+      const body = { code: newCode(), name: 'Sable Tea', billingEmail: 'pay@sable.example' };
+      const wrong = await admin
+        .post('/api/customers', { ...body, billingCycle: 'weekly' })
+        .expect(422);
+      expect(wrong.body.error.details).toMatchObject([{ path: 'billingCycle' }]);
+
+      const res = await admin
+        .post('/api/customers', { ...body, billingCycle: 'per_delivery' })
+        .expect(201);
+      const read = await admin.get(`/api/customers/${res.body.id}`).expect(200);
+      expect(read.body.billingCycle).toBe('per_delivery');
     });
 
     it('explains a code that is taken', async () => {
