@@ -3,7 +3,7 @@ import { JobQueue, type Job, type JobProcessor } from '../../../platform/jobs/jo
 import { ProcessorRegistry } from '../../../platform/jobs/processor-registry';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import type { CarrierAdapter } from '../../carriers/carrier-adapter';
-import { CarrierError } from '../../carriers/carrier-errors';
+import { CarrierError, CarrierRateLimited } from '../../carriers/carrier-errors';
 import { CarriersService } from '../../carriers/carriers.service';
 import { LegDirectoryService, type LegUnderWay } from '../../shipments/leg-directory.service';
 import { TidewaterEventsService } from './tidewater-events.service';
@@ -26,11 +26,19 @@ const MIN_PAUSE_MS = 60 * 1000;
 /** One pass over all legs. After a pause, a new job goes on with it. */
 interface Round {
   startedAt: string;
+  /** Since the last group that worked. */
   pauses: number;
+  /** Legs that went wrong. They wait for the next round, so that the others get their turn. */
+  failed: string[];
 }
 
 /** `polledAt` is null when we never asked about this leg. */
 type LegToPoll = LegUnderWay & { polledAt: Date | null };
+
+interface Failure {
+  leg: LegToPoll;
+  error: unknown;
+}
 
 /**
  * Asks Tidewater every five minutes what happened to the goods that are on their way.
@@ -64,42 +72,55 @@ export class CarrierPolling implements JobProcessor, OnModuleInit {
     const round: Round =
       job.name === 'resume'
         ? (job.data as Round)
-        : { startedAt: new Date().toISOString(), pauses: 0 };
+        : { startedAt: new Date().toISOString(), pauses: 0, failed: [] };
     const adapter = this.carriers.adapterFor(CARRIER_ID);
     if (!adapter) throw new Error(`There is no adapter for ${CARRIER_ID}`);
 
-    const problems: string[] = [];
-    for (const group of inGroups(await this.legsToPoll(new Date(round.startedAt)))) {
+    const { startedAt } = round;
+    let { pauses } = round;
+    const failed = [...round.failed];
+    const failures: Failure[] = [];
+    for (const group of inGroups(await this.legsToPoll(round))) {
       try {
-        problems.push(...(await this.poll(adapter, group)));
+        const ofGroup = await this.poll(adapter, group);
+        failures.push(...ofGroup);
+        failed.push(...ofGroup.map(({ leg }) => leg.legId));
+        pauses = 0;
       } catch (error) {
-        // The other groups would fail in the same way, and keep the carrier busy.
-        if (error instanceof CarrierError && error.temporary) {
-          await this.pause(round, error);
+        // Being asked to slow down is part of the work. Nobody has to look into it.
+        if (!(error instanceof CarrierRateLimited)) {
+          failures.push(...group.map((leg) => ({ leg, error })));
+        }
+        if (mustWait(error)) {
+          await this.pause({ startedAt, pauses, failed }, error);
           break;
         }
-        problems.push(messageOf(error));
+        failed.push(...group.map(({ legId }) => legId));
       }
     }
     // The other legs are done by now. The job still fails, so that somebody notices.
-    if (problems.length > 0) {
-      throw new Error(`${problems.length} not polled, such as ${problems[0]}`);
+    const [first] = failures;
+    if (first) {
+      const example = `${first.leg.trackingNumber}: ${messageOf(first.error)}`;
+      throw new Error(`${failures.length} not polled, such as ${example}`);
     }
   }
 
   /** The ones that this round has not asked about yet. Who has waited longest comes first. */
-  private async legsToPoll(startedAt: Date): Promise<LegToPoll[]> {
+  private async legsToPoll({ startedAt, failed }: Round): Promise<LegToPoll[]> {
+    const start = new Date(startedAt);
+    const skipped = new Set(failed);
     const legs = await this.legs.findUnderWay(CARRIER_ID);
     const polls = await this.prisma.client.trackingPoll.findMany();
     const polledAt = new Map(polls.map((poll) => [poll.legId, poll.polledAt]));
     return legs
       .map((leg) => ({ ...leg, polledAt: polledAt.get(leg.legId) ?? null }))
-      .filter((leg) => !leg.polledAt || leg.polledAt < startedAt)
+      .filter(({ legId, polledAt }) => !skipped.has(legId) && (!polledAt || polledAt < start))
       .sort((a, b) => (a.polledAt?.getTime() ?? 0) - (b.polledAt?.getTime() ?? 0));
   }
 
   /** Returns what went wrong with single legs. We ask about those again from the same time. */
-  private async poll(adapter: CarrierAdapter, group: LegToPoll[]): Promise<string[]> {
+  private async poll(adapter: CarrierAdapter, group: LegToPoll[]): Promise<Failure[]> {
     // Before the call, so that nothing falls between two polls.
     const polledAt = new Date();
     const longestAgo = group[0]?.polledAt;
@@ -108,34 +129,43 @@ export class CarrierPolling implements JobProcessor, OnModuleInit {
     const events = await adapter.fetchTracking(numbers, since);
 
     const done: string[] = [];
-    const problems: string[] = [];
+    const failures: Failure[] = [];
     for (const leg of group) {
       const ofLeg = events.filter(({ trackingNumber }) => trackingNumber === leg.trackingNumber);
       try {
         if (ofLeg.length > 0) await this.events.applyTidewaterEvents(leg, ofLeg, polledAt);
         done.push(leg.legId);
       } catch (error) {
-        problems.push(`${leg.trackingNumber}: ${messageOf(error)}`);
+        failures.push({ leg, error });
       }
     }
     await this.prisma.client.$executeRaw`
       INSERT INTO tracking_polls (leg_id, polled_at)
       SELECT unnest(${done}::uuid[]), ${polledAt.toISOString()}::timestamptz
       ON CONFLICT (leg_id) DO UPDATE SET polled_at = EXCLUDED.polled_at`;
-    return problems;
+    return failures;
   }
 
-  /** Without a time from the carrier, or with a long one, the next scheduled round is soon enough. */
-  private async pause({ startedAt, pauses }: Round, error: CarrierError): Promise<void> {
+  /** Goes on with the round later, unless the next one starts before that. */
+  private async pause(round: Round, error: CarrierError): Promise<void> {
     const { message, retryAfterMs } = error;
     this.logger.warn({ message: 'Stopped polling for now', carrierId: CARRIER_ID, error: message });
     if (retryAfterMs === null) return;
-    const delayMs = Math.max(retryAfterMs, MIN_PAUSE_MS) * 2 ** pauses;
-    if (delayMs >= this.everyMs) return;
-    const round: Round = { startedAt, pauses: pauses + 1 };
-    await this.jobs.add(this.queue, 'resume', round, { delayMs });
+    const delayMs = Math.max(retryAfterMs, MIN_PAUSE_MS) * 2 ** round.pauses;
+    if (Date.now() + delayMs >= Date.parse(round.startedAt) + this.everyMs) return;
+    const rest: Round = { ...round, pauses: round.pauses + 1 };
+    await this.jobs.add(this.queue, 'resume', rest, { delayMs });
   }
 }
+
+/**
+ * With any other error, the next group can still work. After one of these, no call helps for
+ * now: we ask too much, our login is refused, or our client has stopped calling a carrier
+ * that keeps failing.
+ */
+const mustWait = (error: unknown): error is CarrierError =>
+  error instanceof CarrierRateLimited ||
+  (error instanceof CarrierError && error.retryAfterMs !== null);
 
 /** Legs that we never asked about are on their own, because we need all of their events. */
 function inGroups(legs: LegToPoll[]): LegToPoll[][] {
