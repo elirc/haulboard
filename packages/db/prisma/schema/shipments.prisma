@@ -158,6 +158,24 @@ model Parcel {
   @@map("parcels")
 }
 
+/// How long shipments on a lane usually take from a status to the delivery. A job counts it
+/// again every night, and nothing else writes here.
+model LaneDuration {
+  /// Country and region: "US-OR"
+  origin       String
+  destination  String
+  serviceLevel ServiceLevel   @map("service_level")
+  status       ShipmentStatus
+  /// The median.
+  minutes      Int
+  /// How many it was counted from.
+  shipments    Int
+  countedAt    DateTime       @map("counted_at") @db.Timestamptz(3)
+
+  @@id([origin, destination, serviceLevel, status])
+  @@map("lane_durations")
+}
+
 model ShipmentStatusHistory {
   id         BigInt         @id @default(autoincrement())
   shipmentId String         @map("shipment_id") @db.Uuid
