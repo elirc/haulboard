@@ -124,9 +124,10 @@ export class WebhookSender implements JobProcessor, OnModuleInit {
         if (outcome.error) await this.health.tryFailed(tx, subscription.id, outcome.error);
         else await this.health.tryWorked(tx, subscription.id);
       }
-      // No row when the customer deleted the webhook in the meantime.
+      // No row when the customer deleted the webhook in the meantime, or when we took so long
+      // that somebody else has written a result. Theirs counts.
       const [row] = await tx.webhookDelivery.updateManyAndReturn({
-        where: { id: delivery.id },
+        where: { id: delivery.id, status: 'queued', attempts: delivery.attempts },
         data: afterTry(delivery, outcome),
       });
       if (row?.status === 'failed' && row.eventType !== WEBHOOK_TEST_TYPE) {
