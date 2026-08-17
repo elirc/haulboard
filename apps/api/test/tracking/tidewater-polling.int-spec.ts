@@ -1,7 +1,11 @@
 import { startTidewater } from '@haulboard/carrier-tidewater';
 import type { ShipmentStatus } from '@haulboard/contracts';
 import type { CarrierAdapter } from '../../src/modules/carriers/carrier-adapter';
-import { CarrierRateLimited, CarrierUnavailable } from '../../src/modules/carriers/carrier-errors';
+import {
+  CarrierRateLimited,
+  CarrierUnavailable,
+  LOGIN_RETRY_MS,
+} from '../../src/modules/carriers/carrier-errors';
 import { CarriersService } from '../../src/modules/carriers/carriers.service';
 import { ShipmentStatusService } from '../../src/modules/shipments/shipment-status.service';
 import { TidewaterEventsService } from '../../src/modules/tracking/polling/tidewater-events.service';
@@ -217,20 +221,94 @@ describe('polling Tidewater', () => {
         legs: numbers.length,
         minutes: since ? Math.floor((Date.now() - since.getTime()) / MINUTE_MS) : 'all',
       }));
+    const down = (retryAfterMs: number | null = null) =>
+      new CarrierUnavailable('tidewater', 'Host unavailable', { retryAfterMs });
     const busy = () =>
       new CarrierRateLimited('tidewater', 'Too many requests', { retryAfterMs: MINUTE_MS });
     /** How long the queue was told to wait, each time that the poller stopped. */
     const pauses = () =>
       t.jobs.completed.flatMap(({ name, options }) => (name === 'resume' ? options.delayMs : []));
+    /** The queue in memory does not wait, so the clock has to move on by itself. */
+    const letPausesTakeTime = () => {
+      let waitedMs = 0;
+      const add = t.jobs.add.bind(t.jobs);
+      jest.spyOn(t.jobs, 'add').mockImplementation((queue, name, data, options) => {
+        if (name === 'resume') waitedMs += options?.delayMs ?? 0;
+        return add(queue, name, data, options);
+      });
+      jest.spyOn(Date, 'now').mockImplementation(() => new Date().getTime() + waitedMs);
+    };
 
-    it('goes on with the legs that it could not ask about', async () => {
+    it('goes on with the next legs when it cannot ask about the first ones', async () => {
+      await manyLegs();
+      const ask = jest
+        .spyOn(adapter, 'fetchTracking')
+        .mockImplementation(async ([trackingNumber, ...others]) => {
+          if (others.length > 0) throw down();
+          return [
+            {
+              key: 'scan-1',
+              trackingNumber: trackingNumber!,
+              code: 'AF',
+              status: 'picked_up',
+              description: 'Tidewater picked up the goods',
+              city: null,
+              region: null,
+              occurredAt: new Date(),
+            },
+          ];
+        });
+      await poll({ allowFailures: true });
+      expect(callsOf(ask)).toEqual([
+        { legs: 50, minutes: 'all' },
+        { legs: 1, minutes: 'all' },
+      ]);
+      const trackingNumber = ask.mock.calls[1]![0][0]!;
+      const leg = await t.prisma.shipmentLeg.findFirstOrThrow({ where: { trackingNumber } });
+      expect(leg.status).toBe('picked_up');
+      const message = () => t.jobs.failed.at(-1)?.error?.message;
+      expect(message()).toMatch(/^50 not polled, such as TW-\d+: Host unavailable$/);
+
+      // They come first again, and still do not hold up the other one.
+      ask.mockClear();
+      const failedBefore = t.jobs.failed.length;
+      await poll({ allowFailures: true });
+      expect(callsOf(ask)).toEqual([
+        { legs: 50, minutes: 'all' },
+        { legs: 1, minutes: 15 },
+      ]);
+      expect(t.jobs.failed).toHaveLength(failedBefore + 1);
+    });
+
+    it('leaves out the legs that failed when it goes on after a pause', async () => {
+      await manyLegs();
+      const ask = jest
+        .spyOn(adapter, 'fetchTracking')
+        .mockResolvedValue([])
+        .mockRejectedValueOnce(down())
+        .mockRejectedValueOnce(down(30_000));
+      await poll({ allowFailures: true });
+      expect(callsOf(ask).map(({ legs }) => legs)).toEqual([50, 1, 1]);
+      expect(pauses().at(-1)).toBe(MINUTE_MS);
+    });
+
+    it('does not repeat a login that was refused for every group', async () => {
+      await manyLegs();
+      const ask = jest.spyOn(adapter, 'fetchTracking').mockRejectedValue(down(LOGIN_RETRY_MS));
+      const failedBefore = t.jobs.failed.length;
+      await poll({ allowFailures: true });
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(t.jobs.failed).toHaveLength(failedBefore + 1);
+    });
+
+    it('begins with the legs that have waited longest', async () => {
       await manyLegs();
       const ask = jest
         .spyOn(adapter, 'fetchTracking')
         .mockResolvedValue([])
         .mockResolvedValueOnce([])
-        .mockRejectedValueOnce(new CarrierUnavailable('tidewater', 'Host unavailable'));
-      await poll();
+        .mockRejectedValueOnce(down());
+      await poll({ allowFailures: true });
       expect(callsOf(ask)).toEqual([
         { legs: 50, minutes: 'all' },
         { legs: 1, minutes: 'all' },
@@ -261,14 +339,30 @@ describe('polling Tidewater', () => {
       mock.control.advance(trackingNumber, 'AF');
       const before = pauses().length;
       const ask = jest.spyOn(adapter, 'fetchTracking').mockRejectedValue(busy());
+      letPausesTakeTime();
       await poll();
-      expect(ask).toHaveBeenCalledTimes(4);
-      expect(pauses().slice(before)).toEqual([MINUTE_MS, 2 * MINUTE_MS, 4 * MINUTE_MS]);
+      // Asked at minute 0, 1 and 3. Minute 7 would be after the start of the next round.
+      expect(ask).toHaveBeenCalledTimes(3);
+      expect(pauses().slice(before)).toEqual([MINUTE_MS, 2 * MINUTE_MS]);
       expect((await load(id)).status).toBe('booked');
 
-      ask.mockRestore();
+      jest.restoreAllMocks();
       await poll();
       expect((await load(id)).status).toBe('picked_up');
+    });
+
+    it('waits only a minute again after a group that worked', async () => {
+      await manyLegs();
+      const before = pauses().length;
+      jest
+        .spyOn(adapter, 'fetchTracking')
+        .mockResolvedValue([])
+        .mockRejectedValueOnce(busy())
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(busy());
+      letPausesTakeTime();
+      await poll();
+      expect(pauses().slice(before)).toEqual([MINUTE_MS, MINUTE_MS]);
     });
 
     it('does not let one leg hold up the others', async () => {

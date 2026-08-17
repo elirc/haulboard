@@ -174,12 +174,19 @@ in `apps/api/src/modules/tracking/polling`.
    no `tracking.event_recorded`.
 5. The time of the poll is saved in `tracking_polls`, one row for each leg.
 
-When a call fails, the job stops, and the next one starts with the legs that have waited
-longest. When Tidewater says that we ask too much, a job named `resume` goes on after one
-minute, then two, then four. After that it is time for the next round anyway.
+When a call fails, the job goes on with the next 50 legs. A leg whose events cannot be saved
+does not hold up the others either. The job fails in the end, so that it shows, and the next
+round asks for the same events again. It starts with the legs that have waited longest.
 
-A leg whose events cannot be saved does not hold up the others. The job fails in the end, so
-that it shows, and the next round asks for the same events again.
+The job stops at once when more calls cannot help:
+
+- **Tidewater says that we ask too much.** A job named `resume` goes on after one minute, and
+  then after two. The count starts again when a call works. A pause that would end after the
+  start of the next round is left out. None of this makes the job fail.
+- **Our client does not call for now**, because Tidewater keeps failing. The job goes on in
+  the same way, without the legs that have failed already.
+- **Tidewater refuses our login.** Trying again for every 50 legs could lock the account, so
+  that waits for the next round.
 
 An event that the adapter cannot read is only a line in the log. To get it after a bug is
 fixed, delete the row of the leg. The next poll then asks for all of its events once more.
