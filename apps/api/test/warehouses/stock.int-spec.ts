@@ -6,6 +6,7 @@ import {
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { PrismaService, type Tx } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp } from '../support/app';
+import { untilSomeoneWaitsFor } from '../support/locks';
 import { createBin, createSku, createWarehouse, expectMovementsToMatchLevels } from './fixtures';
 
 const caller = systemContext('test');
@@ -211,7 +212,7 @@ describe('StockService', () => {
         code: 'insufficient_stock',
         details: [expect.objectContaining({ requested: 7, available: 3 })],
       });
-      await untilSomeoneWaitsFor(pid);
+      await untilSomeoneWaitsFor(t.prisma, pid);
       commitFirst();
       await first;
       await second;
@@ -311,16 +312,4 @@ describe('StockService', () => {
       ).rejects.toMatchObject({ code: 'P2003' });
     });
   });
-
-  /** Asks PostgreSQL who is blocked, so the test does not depend on a sleep. */
-  async function untilSomeoneWaitsFor(pid: number): Promise<void> {
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      const waiting = await t.prisma.$queryRaw<unknown[]>`
-        SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY (pg_blocking_pids(pid))`;
-      if (waiting.length > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error('Nobody waited for the lock');
-  }
 });
