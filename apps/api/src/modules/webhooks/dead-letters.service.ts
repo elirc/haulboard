@@ -63,14 +63,18 @@ export class DeadLettersService {
    */
   async redeliver(auth: AuthContext, id: string): Promise<WebhookDelivery> {
     return this.prisma.transaction(async (tx) => {
-      const letter = await tx.webhookDeadLetter.findFirst({
-        where: scopeToTenant(auth, { id }),
-        include: { subscription: { select: { status: true } } },
-      });
+      const letter = await tx.webhookDeadLetter.findFirst({ where: scopeToTenant(auth, { id }) });
       if (!letter) throw new NotFoundError('Dead letter');
-      const { status } = letter.subscription;
-      if (status !== 'active') {
-        const message = `This webhook is ${status}. It has to be on before we can send anything`;
+
+      // The webhook before the rest, as when it is deleted. The other way round, the two could
+      // wait for each other. It also stays on until we are done.
+      const [webhook] = await tx.$queryRaw<{ status: string }[]>`
+        SELECT status::text FROM webhook_subscriptions
+        WHERE id = ${letter.subscriptionId}::uuid
+        FOR SHARE`;
+      if (!webhook) throw new NotFoundError('Dead letter');
+      if (webhook.status !== 'active') {
+        const message = `This webhook is ${webhook.status}. It has to be on before we can send anything`;
         throw new ConflictError(message, 'webhook_not_active');
       }
       // Of two people who press the button together, one gets here and the other a 404.

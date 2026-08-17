@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { OutboxService } from '../../src/platform/outbox/outbox.service';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
+import { untilSomeoneWaitsFor } from '../support/locks';
 import { startReceiver, type Receiver } from '../support/receiver';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,16 +43,17 @@ describe('webhook dead letters', () => {
     receiver.answer = (res) => res.writeHead(status).end('no');
   };
   /** Skips to the last try of everything that is waiting. */
-  const failLastTry = async () => {
-    answerWith(500);
-    await t.prisma.webhookDelivery.updateMany({
+  const dueForLastTry = () =>
+    t.prisma.webhookDelivery.updateMany({
       where: { customerId, status: 'queued' },
       data: { attempts: 5, nextTryAt: new Date(0) },
     });
+  const failLastTry = async () => {
+    answerWith(500);
+    await dueForLastTry();
     await runJob();
   };
-  /** One event for the webhook that failed for good. */
-  const deadLetter = async (): Promise<WebhookDeadLetter> => {
+  const publish = async () => {
     await t.app.get(PrismaService).transaction((tx) =>
       t.app.get(OutboxService).publish(tx, {
         type: 'shipment.booked',
@@ -61,6 +63,10 @@ describe('webhook dead letters', () => {
       }),
     );
     await t.settle();
+  };
+  /** One event for the webhook that failed for good. */
+  const deadLetter = async (): Promise<WebhookDeadLetter> => {
+    await publish();
     await failLastTry();
     const [latest] = await list();
     return latest!;
@@ -156,6 +162,45 @@ describe('webhook dead letters', () => {
     const press = () => admin.post(`${LETTERS}/${id}/redeliver`);
     const answers = await Promise.all([press(), press()]);
     expect(answers.map(({ status }) => status).sort()).toEqual([202, 404]);
+  });
+
+  it('does not get in the way of a webhook that is being deleted', async () => {
+    const { id } = await subscribe();
+    const letter = await deadLetter();
+    // The row of the delivery goes first, after 30 days. Sending again has to create it, and
+    // that needs the webhook too.
+    await t.prisma.webhookDelivery.delete({ where: { id: letter.id } });
+
+    const redelivery = await t.app.get(PrismaService).transaction(async (tx) => {
+      const [me] = await tx.$queryRaw<{ pid: number }[]>`
+        SELECT pg_backend_pid() AS pid FROM webhook_subscriptions
+        WHERE id = ${id}::uuid
+        FOR UPDATE`;
+      const answer = admin.post(`${LETTERS}/${letter.id}/redeliver`).then((response) => response);
+      await untilSomeoneWaitsFor(t.prisma, me!.pid);
+      await tx.webhookSubscription.delete({ where: { id } });
+      return { answer };
+    });
+    expect((await redelivery.answer).status).toBe(404);
+  });
+
+  it('ignores a result that comes after the one of somebody else', async () => {
+    await subscribe();
+    await publish();
+    // While the receiver thinks about our last try, another worker has given up on it.
+    receiver.answer = (res) => {
+      const theirs = { status: 'failed', attempts: 6, lastError: 'The other worker' } as const;
+      void t.prisma.webhookDelivery
+        .updateMany({ where: { customerId }, data: theirs })
+        .then(() => res.end('ok'));
+    };
+    await dueForLastTry();
+    await runJob();
+    expect(await t.prisma.webhookDelivery.findFirst({ where: { customerId } })).toMatchObject({
+      status: 'failed',
+      attempts: 6,
+      lastError: 'The other worker',
+    });
   });
 
   it('waits until the webhook is on', async () => {
