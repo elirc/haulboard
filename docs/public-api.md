@@ -75,6 +75,12 @@ Newest first. All parameters are optional.
 }
 ```
 
+| Date | Meaning |
+| --- | --- |
+| `promisedAt` | What the carrier promised at the booking. `null` until then |
+| `estimatedAt` | When it will probably arrive, from what similar shipments took. It can change with every status, and it can pass when a shipment is late. `null` when we cannot tell: before the booking, during an `exception`, after the end, or when we know too few similar shipments. Use `promisedAt` then |
+| `deliveredAt` | When it arrived. `null` until then |
+
 `nextCursor` is `null` on the last page. Use a cursor as it is, together with the same
 filters. New shipments do not move the pages that follow.
 

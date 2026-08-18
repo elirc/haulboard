@@ -210,4 +210,5 @@ that the delivery is marked as `failed`, and a copy goes to `webhook_dead_letter
 | `invoices` | repeatable job | Issues the monthly invoices and marks the overdue ones |
 | `payments` | repeatable job | Sends payments to the provider until it answers |
 | `rollups` | repeatable job | Daily reporting figures |
+| `delivery-estimates` | repeatable job | Counts once a day how long shipments take on each lane. See [the estimated date](shipment-state-machine.md#the-estimated-date) |
 | `housekeeping` | repeatable job | Deletes old rows once a day. See [the data model](data-model.md#what-we-delete) |
