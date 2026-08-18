@@ -53,6 +53,23 @@ describe('notificationText', () => {
     expect(text?.occurredAt).toBe('2026-07-14T09:30:00.000Z');
   });
 
+  it.each([
+    [undefined, 'SHP-00000007 was delivered'],
+    [false, 'SHP-00000007 was delivered'],
+    [true, 'SHP-00000007 was delivered again'],
+  ])('tells a second delivery from the first (deliveredBefore: %s)', (deliveredBefore, title) => {
+    const text = notificationText(
+      event('shipment.delivered', {
+        reference: 'SHP-00000007',
+        deliveredAt: '2026-07-14T09:30:00.000Z',
+        legIds: [],
+        promisedDate: null,
+        deliveredBefore,
+      }),
+    );
+    expect(text?.title).toBe(title);
+  });
+
   it('passes on what went wrong', () => {
     const text = notificationText(
       event('shipment.exception', {

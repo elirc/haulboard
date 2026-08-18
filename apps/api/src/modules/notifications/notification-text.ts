@@ -38,7 +38,7 @@ export function notificationText(event: NotificationEvent): NotificationText | n
     }
     case 'shipment.delivered':
       return {
-        title: `${reference} was delivered`,
+        title: `${reference} was delivered${event.payload.deliveredBefore ? ' again' : ''}`,
         body: null,
         occurredAt: event.payload.deliveredAt,
       };
