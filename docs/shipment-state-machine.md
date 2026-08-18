@@ -97,6 +97,20 @@ from the web app.
   the person who made them. Reports from carriers and drivers are only in the status
   history, which names their source.
 
+## The estimated date
+
+`estimated_at` is when the shipment will probably arrive: the time of its current status, and
+what shipments of the same service level on the same lane usually took from there. A lane is
+a region to a region. The job `delivery-estimates` counts the medians every night, from
+shipments of the last 90 days that were delivered.
+
+- It is empty when the lane has fewer than 5 such shipments, and in every status but
+  `booked`, `picked_up`, `in_transit` and `out_for_delivery`. The pages then show the
+  promised date.
+- It changes when the status of the shipment changes. A second scan with the same status
+  does not move it, and neither does a new count of the medians.
+- It is the usual time and no promise. When a shipment is late, it can lie in the past.
+
 ## Multi-leg shipments
 
 Each leg has its own status, using the same names. The shipment's status follows

@@ -50,6 +50,7 @@ erDiagram
 | `shipment_legs` | Ordered by `sequence`. Status and `status_occurred_at` of its own. Moved by a carrier or by our fleet, which has the goods since `started_at`. A replaced leg stays, with `replaced_at` set, and its `sequence` is not used again |
 | `parcels` | Weight in grams, size in millimetres |
 | `shipment_status_history` | From (empty for the creation), to, source, who, when it happened, when we heard |
+| `lane_durations` | Median time from a status to the delivery, for each lane and service level. Counted every night |
 | `tracking_events` | About 10 per shipment. By far the largest table |
 | `tracking_links` | Token of the public page of a shipment. At most one per shipment, deleted when somebody turns it off. It opens nothing from 90 days after the end of the journey |
 
