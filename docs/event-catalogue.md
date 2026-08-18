@@ -146,12 +146,16 @@ happened. Webhooks can arrive twice and in any order, so receivers should rememb
 | --- | --- |
 | `shipment.booked` | shipmentId, reference, serviceLevel |
 | `shipment.status_changed` | shipmentId, reference, from, to, occurredAt |
-| `shipment.delivered` | shipmentId, reference, deliveredAt, promisedDate |
+| `shipment.delivered` | shipmentId, reference, deliveredAt, promisedDate, deliveredBefore |
 | `shipment.exception` | shipmentId, reference, reason |
 | `shipment.cancelled` | shipmentId, reference, reason, cancelledBy |
 | `order.dispatched` | orderId, shipmentIds |
 | `invoice.issued` | invoiceId, number, totalCents, dueDate |
 | `webhook.test` | message. Sent by the test button only |
+
+`deliveredBefore` is true when we had reopened a shipment after its first delivery, for
+example because the parcel went to the wrong door. Then it is a new delivery with a new
+`id`, and not the same webhook again.
 
 `webhook-body.ts` copies these fields one by one, so a new field in our own event stays
 with us until we add it there and here.

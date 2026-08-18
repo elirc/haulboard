@@ -37,6 +37,8 @@ export interface WebhookData {
     reference: string;
     deliveredAt: string;
     promisedDate: string | null;
+    /** We had reopened the shipment, so this is a real second delivery and not a repeat. */
+    deliveredBefore: boolean;
   };
   'shipment.exception': { shipmentId: string; reference: string; reason: string };
   'shipment.cancelled': {
