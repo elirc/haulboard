@@ -292,6 +292,11 @@ service happened, not when we heard about it: a delivery of 30 June that a carri
 reports on 1 July is on the June invoice, or on the next one if June is already out. An
 issued invoice never changes either, apart from its status and what is paid.
 
+A customer with the billing cycle `per_delivery` gets an invoice with each delivery, with
+everything that is open by then. It is made in the same transaction as the charges, so one
+event makes one invoice. The monthly run includes these customers too. It collects what comes
+after their last delivery, such as a cancellation.
+
 There is no table for the lines. A charge has an `invoice_id`, so it cannot be on two
 invoices, and a foreign key over three columns keeps it with its own customer and
 currency. The name and email of the customer are copied to the invoice. The total is

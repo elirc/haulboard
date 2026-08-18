@@ -1,6 +1,7 @@
 import type { AddChargeInput, ChargeView, DomainEvent } from '@haulboard/contracts';
 import { randomInt, randomUUID } from 'node:crypto';
 import { BillingConsumer } from '../../src/modules/billing/billing.consumer';
+import { InvoicesRepository } from '../../src/modules/billing/invoices.repository';
 import {
   ShipmentStatusService,
   type ShipmentTransition,
@@ -134,6 +135,9 @@ describe('charges', () => {
       await deliver(legId);
       await t.settle();
       expect(await charged(id)).toEqual(['base 2500']);
+      // The invoice comes at the end of the month.
+      const open = await t.prisma.charge.count({ where: { shipmentId: id, invoiceId: null } });
+      expect(open).toBe(1);
     });
 
     it('fail loudly when there is no price at all, and can be tried again', async () => {
@@ -237,6 +241,103 @@ describe('charges', () => {
       await change({ shipmentId: id, to: 'cancelled' });
       await t.settle();
       expect(await charged(id)).toEqual(['base 1000', 'fuel 125']);
+    });
+  });
+
+  describe('for a customer who gets an invoice after each delivery', () => {
+    let customerId: string;
+    beforeEach(async () => {
+      ({ id: customerId } = await t.createCustomer());
+      await t.prisma.customer.update({
+        where: { id: customerId },
+        data: { billingCycle: 'per_delivery' },
+      });
+    });
+
+    const add = (shipmentId: string, amountCents: number) =>
+      t.prisma.charge.create({
+        data: {
+          customerId,
+          shipmentId,
+          type: amountCents < 0 ? 'adjustment' : 'accessorial',
+          description: 'Something',
+          amountCents,
+          currency: 'USD',
+          incurredAt: new Date(),
+        },
+      });
+
+    /** What is on each invoice, oldest first. */
+    const invoiced = async (): Promise<string[][]> => {
+      const rows = await t.prisma.invoice.findMany({
+        where: { customerId },
+        include: { charges: true },
+        orderBy: { issuedAt: 'asc' },
+      });
+      return rows.map(({ charges }) =>
+        charges.map(({ type, amountCents }) => `${type} ${amountCents}`).sort(),
+      );
+    };
+
+    it('go on an invoice at once, with everything else that is open', async () => {
+      const { id, legId } = await booked(customerId, { priceCents: 9999, fuelCents: 999 });
+      await add(id, 4500);
+      // The clock of the carrier is ahead of ours.
+      await deliver(legId, new Date(Date.now() + 10 * 60_000));
+      await t.settle();
+      const first = ['accessorial 4500', 'base 9000', 'fuel 999'];
+      expect(await invoiced()).toEqual([first]);
+
+      // The same event again does nothing, also when there is something new.
+      await add(id, 700);
+      const event = await t.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: id, type: 'shipment.delivered' },
+      });
+      await t.app.get(BillingConsumer).handle({
+        id: String(event.id),
+        type: 'shipment.delivered',
+        aggregate: { type: 'shipment', id },
+      } as DomainEvent);
+      expect(await invoiced()).toEqual([first]);
+
+      // A second delivery is another event. It costs nothing, but it takes what is new.
+      await reopen(id);
+      await deliver(legId, new Date(Date.now() + 12 * 60_000));
+      await t.settle();
+      expect(await invoiced()).toEqual([first, ['accessorial 700']]);
+    });
+
+    it('are saved together with the invoice, or not at all', async () => {
+      const { id, legId } = await booked(customerId);
+      const broken = jest
+        .spyOn(t.app.get(InvoicesRepository), 'nextNumber')
+        .mockRejectedValue(new Error('No number today'));
+      await deliver(legId);
+      await t.settle({ allowFailures: true });
+      broken.mockRestore();
+      expect(await charged(id)).toEqual([]);
+
+      await t.app.get(BillingConsumer).handle(t.jobs.failed.at(-1)!.data as DomainEvent);
+      expect(await charged(id)).toEqual(['base 2500']);
+      expect(await invoiced()).toEqual([['base 2500']]);
+    });
+
+    it('wait for the next invoice when the credits are larger', async () => {
+      const { id, legId } = await booked(customerId);
+      await add(id, -4000);
+      await deliver(legId);
+      await t.settle();
+      expect(await charged(id)).toEqual(['adjustment -4000', 'base 2500']);
+      expect(await invoiced()).toEqual([]);
+    });
+
+    it('wait for the next invoice after a cancellation', async () => {
+      const { id } = await booked(customerId, { trackingNumber: randomUUID() });
+      const customer: Caller = { ...dispatcher, role: 'customer', customerId };
+      await change({ shipmentId: id, to: 'cancelled', reason: 'Not needed' }, customer);
+      await t.settle();
+      expect(await charged(id)).toEqual(['cancellation 1500']);
+      expect(await invoiced()).toEqual([]);
     });
   });
 
