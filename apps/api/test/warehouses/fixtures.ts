@@ -84,6 +84,34 @@ export async function allocatedOrder(
   };
 }
 
+/** The same order after somebody picked it. `found` is less than it asks for in a short pick. */
+export async function pickedOrder(
+  t: TestApp,
+  staff: TestClient,
+  customerId: string,
+  quantities: number[],
+  { found = quantities, ...overrides }: Partial<CreateOrderRequest> & { found?: number[] } = {},
+) {
+  const order = await allocatedOrder(t, staff, customerId, quantities, overrides);
+  for (const _ of quantities) {
+    const next = await staff.post(`/api/warehouses/${order.warehouseId}/picks/next`).expect(200);
+    const { id, sku } = next.body.task;
+    const index = order.lines.findIndex(({ skuId }) => skuId === sku.id);
+    const body = { pickedQuantity: found[index], packingBinId: order.packing.id };
+    await staff.post(`/api/picks/${id}/confirm`, body).expect(200);
+  }
+  return { ...order, skuIds: order.lines.map(({ skuId }) => skuId) };
+}
+
+/** A package with these units, by item. */
+export const box = (units: Record<string, number>) => ({
+  weightGrams: 900,
+  lengthMm: 300,
+  widthMm: 200,
+  heightMm: 150,
+  lines: Object.entries(units).map(([skuId, quantity]) => ({ skuId, quantity })),
+});
+
 export async function onHandIn(t: TestApp, skuId: string, binId: string): Promise<number> {
   const level = await t.prisma.stockLevel.findUnique({
     where: { skuId_binId: { skuId, binId } },

@@ -32,6 +32,7 @@ enum OrderStatus {
   picking
   picked
   packed
+  dispatched
   cancelled
 
   @@map("order_status")
@@ -214,6 +215,7 @@ model Order {
   allocatedAt  DateTime?    @map("allocated_at") @db.Timestamptz(3)
   pickedAt     DateTime?    @map("picked_at") @db.Timestamptz(3)
   packedAt     DateTime?    @map("packed_at") @db.Timestamptz(3)
+  dispatchedAt DateTime?    @map("dispatched_at") @db.Timestamptz(3)
   cancelledAt  DateTime?    @map("cancelled_at") @db.Timestamptz(3)
   createdById  String?      @map("created_by_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
