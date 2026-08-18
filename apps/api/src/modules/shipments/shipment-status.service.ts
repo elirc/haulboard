@@ -14,6 +14,7 @@ import { scopeToTenant } from '../../platform/auth/tenant';
 import { ConflictError, NotFoundError } from '../../platform/http/errors';
 import { OutboxService } from '../../platform/outbox/outbox.service';
 import type { Tx } from '../../platform/prisma/prisma.service';
+import { EstimatesService } from './estimates/estimates.service';
 import {
   currentLegIndex,
   decideLeg,
@@ -83,6 +84,7 @@ export class ShipmentStatusService {
   constructor(
     private readonly outbox: OutboxService,
     private readonly audit: AuditService,
+    private readonly estimates: EstimatesService,
   ) {}
 
   /** Starts the history of a shipment that was just inserted. */
@@ -365,6 +367,8 @@ export class ShipmentStatusService {
         bookedAt: to === 'booked' ? occurredAt : undefined,
         // Reopening a delivered shipment clears it again.
         deliveredAt: to === 'delivered' ? occurredAt : null,
+        // Always written, so that the old date does not stay when there is no new one.
+        estimatedAt: await this.estimates.estimate(tx, shipment, to, occurredAt),
       },
     });
     await tx.shipmentStatusHistory.create({
