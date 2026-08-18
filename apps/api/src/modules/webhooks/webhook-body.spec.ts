@@ -51,4 +51,25 @@ describe('webhookBody', () => {
       occurredAt: '2026-07-14T09:30:00.000Z',
     });
   });
+
+  it.each([
+    ['a second delivery', { deliveredBefore: true }, true],
+    ['a first delivery', { deliveredBefore: false }, false],
+    ['an event from before we had the field', {}, false],
+  ])('always says whether it was delivered before: %s', (_, field, deliveredBefore) => {
+    const payload = {
+      reference: 'SHP-1',
+      deliveredAt: '2026-08-18T14:05:00.000Z',
+      legIds: ['leg-1'],
+      promisedDate: '2026-08-18',
+      ...field,
+    };
+    expect(JSON.parse(webhookBody(event('shipment.delivered', payload))).data).toEqual({
+      shipmentId: '5f6c3c1e-3c53-4a53-9d0c-0b2f0f0a7d10',
+      reference: 'SHP-1',
+      deliveredAt: '2026-08-18T14:05:00.000Z',
+      promisedDate: '2026-08-18',
+      deliveredBefore,
+    });
+  });
 });

@@ -23,8 +23,8 @@ function publicData(event: WebhookEvent): WebhookData[WebhookEventType] {
       return { shipmentId: id, reference, from, to, occurredAt };
     }
     case 'shipment.delivered': {
-      const { reference, deliveredAt, promisedDate } = event.payload;
-      return { shipmentId: id, reference, deliveredAt, promisedDate };
+      const { reference, deliveredAt, promisedDate, deliveredBefore = false } = event.payload;
+      return { shipmentId: id, reference, deliveredAt, promisedDate, deliveredBefore };
     }
     case 'shipment.exception': {
       const { reference, reason } = event.payload;
