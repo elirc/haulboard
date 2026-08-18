@@ -9,7 +9,8 @@ import type { BinRef, SkuRef, WarehouseRef } from './warehouses';
 /**
  * `new` until stock is reserved for it, `allocated` when every unit has a bin, `picking`
  * from the first task that somebody takes, `picked` when no task is left, `packed` when it
- * is in packages and has a shipment. `cancelled` when not one unit could be found.
+ * is in packages and has a shipment, `dispatched` when it has left the building.
+ * `cancelled` when not one unit could be found.
  */
 export const ORDER_STATUSES = [
   'new',
@@ -17,6 +18,7 @@ export const ORDER_STATUSES = [
   'picking',
   'picked',
   'packed',
+  'dispatched',
   'cancelled',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -67,6 +69,7 @@ export interface OrderSummary {
   allocatedAt: string | null;
   pickedAt: string | null;
   packedAt: string | null;
+  dispatchedAt: string | null;
   cancelledAt: string | null;
   createdAt: string;
 }

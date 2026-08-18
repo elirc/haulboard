@@ -180,6 +180,18 @@ exactly what was picked, or the answer names each item that differs.
 - When the shipment is cancelled, the order stays `packed`, and
   `POST /api/orders/:id/shipment` gives the same packages a new one.
 
+### Dispatch
+
+`POST /api/orders/:id/dispatch` says that the packages leave the building.
+
+- `ShipmentStatusService.assertCanLeave` comes first, and keeps the shipment locked until
+  the end. So nobody cancels it at the same moment, and goods without a carrier or without
+  a label stay here.
+- `StockService.ship` then takes the picked units out of the packing bins.
+- Nothing here changes the status of the shipment. The pickup is a report of the carrier
+  or the driver.
+- Locks are taken in the order: order, shipment, stock.
+
 ## Fleet tables
 
 ```mermaid

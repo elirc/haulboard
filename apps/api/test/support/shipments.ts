@@ -36,34 +36,39 @@ export async function bookedShipment(
   customerId: string,
   carrierIds: string[] = ['pronghorn'],
 ): Promise<{ id: string; reference: string; legIds: string[] }> {
-  const caller = systemContext('test');
   const { origin, destination, parcels } = shipmentBody();
   const { id, reference } = await t.prisma.shipment.create({
-    data: {
-      customerId,
+    data: { customerId, origin, destination, priceCents: 2500, parcels: { create: parcels } },
+  });
+  return { id, reference, legIds: await bookLegs(t, id, carrierIds) };
+}
+
+/** Books a shipment that exists, with one leg per carrier. */
+export async function bookLegs(
+  t: TestApp,
+  shipmentId: string,
+  carrierIds: string[] = ['pronghorn'],
+): Promise<string[]> {
+  const caller = systemContext('test');
+  const { origin, destination } = shipmentBody();
+  await t.prisma.shipmentLeg.createMany({
+    data: carrierIds.map((carrierId, index) => ({
+      shipmentId,
+      carrierId,
+      carrierService: SERVICES[carrierId],
+      sequence: index + 1,
       origin,
       destination,
-      priceCents: 2500,
-      parcels: { create: parcels },
-      legs: {
-        create: carrierIds.map((carrierId, index) => ({
-          carrierId,
-          carrierService: SERVICES[carrierId],
-          sequence: index + 1,
-          origin,
-          destination,
-        })),
-      },
-    },
+    })),
   });
   await t.app
     .get(PrismaService)
     .transaction((tx) =>
-      t.app.get(ShipmentStatusService).transition(tx, caller, { shipmentId: id, to: 'booked' }),
+      t.app.get(ShipmentStatusService).transition(tx, caller, { shipmentId, to: 'booked' }),
     );
   const legs = await t.prisma.shipmentLeg.findMany({
-    where: { shipmentId: id },
+    where: { shipmentId },
     orderBy: { sequence: 'asc' },
   });
-  return { id, reference, legIds: legs.map((leg) => leg.id) };
+  return legs.map((leg) => leg.id);
 }

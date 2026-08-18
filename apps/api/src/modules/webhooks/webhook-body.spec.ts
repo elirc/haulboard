@@ -17,7 +17,13 @@ const event = <T extends WebhookEventType>(type: T, payload: DomainEventPayloads
 describe('webhookBody', () => {
   it('carries the public id and nothing else from our envelope', () => {
     const { data, ...envelope } = JSON.parse(
-      webhookBody(event('order.dispatched', { orderId: 'o-1', shipmentIds: ['s-1'] })),
+      webhookBody(
+        event('order.dispatched', {
+          orderId: 'o-1',
+          reference: 'ORD-0000001',
+          shipmentIds: ['s-1'],
+        }),
+      ),
     );
     expect(envelope).toEqual({
       id: 'c1a5f0de-6d2f-4f0e-9a43-7f7f4f1b2a90',

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CustomersModule } from '../customers/customers.module';
 import { ShipmentsModule } from '../shipments/shipments.module';
+import { DispatchService } from './dispatch.service';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { PackingController } from './packing.controller';
@@ -39,6 +40,7 @@ import { WarehousesService } from './warehouses.service';
     OrdersService,
     PickingService,
     PackingService,
+    DispatchService,
   ],
   exports: [WarehousesService, SkusService, StockService],
 })

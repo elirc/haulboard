@@ -46,7 +46,7 @@ every consumer has moved.
 | `stop.failed` | fleet | stopId, legId, kind, failedAt, reason | shipments, notifications |
 | `receipt.completed` | warehouses | receiptId, reference, warehouseId, discrepancies (items that differ) | notifications, billing |
 | `order.packed` | warehouses | orderId, reference, packageIds | none yet |
-| `order.dispatched` | warehouses | orderId, shipmentIds | webhooks, reporting |
+| `order.dispatched` | warehouses | orderId, reference, shipmentIds | webhooks, reporting |
 | `stock.low` | warehouses | skuId, available, threshold | notifications |
 | `invoice.issued` | billing | invoiceId, number, totalCents, dueDate | notifications, webhooks |
 | `invoice.paid` | billing | invoiceId, number, paidAt | notifications |

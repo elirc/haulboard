@@ -1,6 +1,6 @@
-import type { CreateOrderRequest, OrderDetail } from '@haulboard/contracts';
+import type { OrderDetail } from '@haulboard/contracts';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
-import { allocatedOrder, createSku, warehouseInput } from './fixtures';
+import { allocatedOrder, box, createSku, pickedOrder as pick, warehouseInput } from './fixtures';
 
 describe('packing', () => {
   let t: TestApp;
@@ -16,32 +16,11 @@ describe('packing', () => {
   });
   afterAll(() => t.close());
 
-  /** An order with these quantities, of which somebody picked what was found. */
-  async function pickedOrder(
+  const pickedOrder = (
     quantities: number[],
-    {
-      found = quantities,
-      customerId = customer.id,
-      ...overrides
-    }: Partial<CreateOrderRequest> & { found?: number[] } = {},
-  ) {
-    const order = await allocatedOrder(t, staff, customerId, quantities, overrides);
-    for (const _ of quantities) {
-      const next = await staff.post(`/api/warehouses/${order.warehouseId}/picks/next`).expect(200);
-      const { id, sku } = next.body.task;
-      const index = order.lines.findIndex(({ skuId }) => skuId === sku.id);
-      const body = { pickedQuantity: found[index], packingBinId: order.packing.id };
-      await staff.post(`/api/picks/${id}/confirm`, body).expect(200);
-    }
-    return { ...order, skuIds: order.lines.map(({ skuId }) => skuId) };
-  }
+    { customerId = customer.id, ...options }: Parameters<typeof pick>[4] = {},
+  ) => pick(t, staff, customerId, quantities, options);
 
-  const size = { weightGrams: 900, lengthMm: 300, widthMm: 200, heightMm: 150 };
-  /** A package with these units, by item. */
-  const box = (units: Record<string, number>) => ({
-    ...size,
-    lines: Object.entries(units).map(([skuId, quantity]) => ({ skuId, quantity })),
-  });
   const pack = (orderId: string, ...packages: ReturnType<typeof box>[]) =>
     staff.post(`/api/orders/${orderId}/pack`, { packages });
   const orderOf = async (id: string): Promise<OrderDetail> =>
@@ -61,7 +40,7 @@ describe('packing', () => {
       status: 'packed',
       packedAt: expect.any(String),
       packages: [
-        { ...size, number: 1, lines: [{ sku: { id: books }, quantity: 3 }] },
+        { weightGrams: 900, number: 1, lines: [{ sku: { id: books }, quantity: 3 }] },
         { number: 2, weightGrams: 2500 },
       ],
       shipment: { reference: expect.stringMatching(/^SHP-/), status: 'created' },

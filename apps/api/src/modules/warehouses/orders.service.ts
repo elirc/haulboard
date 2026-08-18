@@ -197,6 +197,7 @@ function toSummary(row: SummaryRow, customer: CustomerRef): OrderSummary {
     allocatedAt: row.allocatedAt?.toISOString() ?? null,
     pickedAt: row.pickedAt?.toISOString() ?? null,
     packedAt: row.packedAt?.toISOString() ?? null,
+    dispatchedAt: row.dispatchedAt?.toISOString() ?? null,
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
