@@ -135,6 +135,20 @@ describe('estimated dates', () => {
     expect(await report('delivered', 250)).toBeNull();
   });
 
+  it('are missing after a failed attempt, until the goods are out for delivery again', async () => {
+    for (let i = 0; i < 5; i++) await delivered('Q5', { in_transit: 480, out_for_delivery: 120 });
+    await count();
+    const report = await onTheWay('Q5');
+
+    expect(await report('in_transit', 0)).toBe(480);
+    expect(await report('out_for_delivery', 400)).toBe(400 + 120);
+    expect(await report('exception', 450)).toBeNull();
+    expect(await report('in_transit', 460)).toBeNull();
+    expect(await report('out_for_delivery', 800)).toBe(800 + 120);
+    // Some carriers do not report the problem, only that the goods are back.
+    expect(await report('in_transit', 850)).toBeNull();
+  });
+
   it('are missing on a lane without history', async () => {
     const report = await onTheWay('Q4');
     expect(await report('in_transit', 0)).toBeNull();
