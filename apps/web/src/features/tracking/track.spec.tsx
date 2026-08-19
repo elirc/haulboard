@@ -4,8 +4,9 @@ import { failure, fakeApi } from '../../../test/fake-api';
 import { renderApp } from '../../../test/render-app';
 import { formatDate } from '../../format';
 
-const PROMISED = '2026-08-14T12:00:00.000Z';
-const ESTIMATED = '2026-08-13T12:00:00.000Z';
+const inDays = (days: number) => new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+const PROMISED = inDays(3);
+const ESTIMATED = inDays(2);
 
 const tracked = (changes: Partial<TrackedShipment> = {}): TrackedShipment => ({
   reference: 'SHP-00000042',
@@ -47,6 +48,17 @@ describe('the page behind a tracking link', () => {
     open(tracked({ estimatedAt: ESTIMATED }));
     expect(await screen.findByText(formatDate(ESTIMATED))).toBeInTheDocument();
     expect(screen.queryByText(formatDate(PROMISED))).not.toBeInTheDocument();
+  });
+
+  it('goes back to the promise when the estimate has passed', async () => {
+    open(tracked({ estimatedAt: inDays(-1) }));
+    expect(await screen.findByText(formatDate(PROMISED))).toBeInTheDocument();
+  });
+
+  it('gives no date when both have passed', async () => {
+    open(tracked({ estimatedAt: inDays(-2), promisedAt: inDays(-1) }));
+    expect(await screen.findByText('Salem, OR, US')).toBeInTheDocument();
+    expect(screen.queryByText('Expected')).not.toBeInTheDocument();
   });
 
   it('gives no date while there is a problem', async () => {

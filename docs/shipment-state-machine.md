@@ -111,7 +111,9 @@ shipments of the last 90 days that were delivered.
   attempt. The median is for the whole way, and a part of it is done already.
 - It changes when the status of the shipment changes. A second scan with the same status
   does not move it, and neither does a new count of the medians.
-- It is the usual time and no promise. When a shipment is late, it can lie in the past.
+- It is the usual time and no promise, so it passes for about half of all shipments. The
+  pages then go back to the promised date (`expectedDate()` in the contracts). The public API
+  sends both dates as they are.
 
 ## Multi-leg shipments
 

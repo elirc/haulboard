@@ -1,6 +1,7 @@
 import {
   canCancel,
   createShipmentSchema,
+  expectedDate,
   listShipmentsQuerySchema,
   replaceLegsSchema,
 } from './shipments';
@@ -31,6 +32,23 @@ describe('canCancel', () => {
   it('is not for other roles', () => {
     expect(canCancel('created', 'billing')).toBe(false);
     expect(canCancel('created', 'driver')).toBe(false);
+  });
+});
+
+describe('expectedDate', () => {
+  const dates = { estimatedAt: '2026-08-12T12:00:00.000Z', promisedAt: '2026-08-14T12:00:00.000Z' };
+
+  it('is the estimate, then the promise, and only while they are ahead', () => {
+    const on = (day: string) => expectedDate(dates, new Date(`${day}T00:00:00Z`));
+    expect(on('2026-08-11')).toBe(dates.estimatedAt);
+    expect(on('2026-08-13')).toBe(dates.promisedAt);
+    expect(on('2026-08-15')).toBeNull();
+  });
+
+  it('does without the date that is missing', () => {
+    const now = new Date('2026-08-11T00:00:00Z');
+    expect(expectedDate({ ...dates, estimatedAt: null }, now)).toBe(dates.promisedAt);
+    expect(expectedDate({ estimatedAt: null, promisedAt: null }, now)).toBeNull();
   });
 });
 

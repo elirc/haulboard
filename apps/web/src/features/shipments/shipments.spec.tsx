@@ -152,10 +152,9 @@ describe('the list of shipments', () => {
   });
 
   it('shows when it arrived or is expected, and nothing for a cancelled one', async () => {
-    const dates = {
-      promisedAt: '2026-07-06T12:00:00.000Z',
-      estimatedAt: '2026-07-07T12:00:00.000Z',
-    };
+    const inDays = (days: number) => new Date(Date.now() + days * 24 * 60 * 60_000).toISOString();
+    const dates = { promisedAt: inDays(1), estimatedAt: inDays(2) };
+    const passed = { promisedAt: inDays(-2), estimatedAt: inDays(-4) };
     fakeApi({
       ...fakeAuth(person('customer')).routes,
       'GET /api/shipments': () =>
@@ -169,6 +168,7 @@ describe('the list of shipments', () => {
             deliveredAt: '2026-07-08T12:00:00.000Z',
           }),
           shipment({ ...dates, id: '3', reference: 'stopped', status: 'cancelled' }),
+          shipment({ ...passed, id: '4', reference: 'late' }),
         ]),
     });
     renderApp({ path: '/shipments', sections });
@@ -184,6 +184,7 @@ describe('the list of shipments', () => {
     expect(delivery('on its way')).toHaveTextContent(formatDate(dates.estimatedAt));
     expect(delivery('arrived')).toHaveTextContent(formatDate('2026-07-08T12:00:00.000Z'));
     expect(delivery('stopped')).toHaveTextContent('–');
+    expect(delivery('late')).toHaveTextContent(formatDate(passed.promisedAt));
   });
 
   it('comes back from a shipment with the same filters', async () => {

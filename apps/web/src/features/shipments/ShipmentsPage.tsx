@@ -1,4 +1,5 @@
 import {
+  expectedDate,
   SHIPMENT_STATUSES,
   type Role,
   type ShipmentStatus,
@@ -116,10 +117,13 @@ export function ShipmentsPage() {
   );
 }
 
-/** When it arrived, or when we expect it. The API keeps the old dates of a cancelled one. */
+/**
+ * When it arrived, or when we expect it. A promise that has passed stays, because it says that
+ * the shipment is late. The API keeps the old dates of a cancelled one.
+ */
 function deliveryDate(shipment: ShipmentSummary): string | null {
   if (shipment.status === 'cancelled') return null;
-  return shipment.deliveredAt ?? shipment.estimatedAt ?? shipment.promisedAt;
+  return shipment.deliveredAt ?? expectedDate(shipment) ?? shipment.promisedAt;
 }
 
 function columnsFor(role: Role): Column<ShipmentSummary>[] {
