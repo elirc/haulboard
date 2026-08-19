@@ -26,16 +26,16 @@ export class EstimatesService {
 
   /**
    * The usual time from `status` to the delivery, counted from `since`. Null when the lane
-   * has too little history. It is one lookup by primary key, because the caller holds the
-   * lock on the shipment.
+   * has too little history. `shipment` still has the status from before. It is one lookup by
+   * primary key, because the caller holds the lock on the shipment.
    */
   async estimate(
     tx: Tx,
-    shipment: Pick<Shipment, 'origin' | 'destination' | 'serviceLevel'>,
+    shipment: Pick<Shipment, 'origin' | 'destination' | 'serviceLevel' | 'status'>,
     status: ShipmentStatus,
     since: Date,
   ): Promise<Date | null> {
-    if (!ON_THE_WAY.includes(status)) return null;
+    if (!ON_THE_WAY.includes(status) || isBackOnTheWay(shipment.status, status)) return null;
     const lane = {
       origin: regionOf(shipment.origin),
       destination: regionOf(shipment.destination),
@@ -91,6 +91,14 @@ export class EstimatesService {
     // Lanes that no longer have enough shipments. When this fails, the next night does it.
     await this.prisma.client.laneDuration.deleteMany({ where: { countedAt: { lt: now } } });
   }
+}
+
+/**
+ * After a problem or a failed attempt, a part of the way is done already, and we do not know
+ * how much. The median is for the whole way, so it would count that part twice.
+ */
+function isBackOnTheWay(before: ShipmentStatus, status: ShipmentStatus): boolean {
+  return status === 'in_transit' && (before === 'exception' || before === 'out_for_delivery');
 }
 
 /** Has to give the same text as the SQL above. */
