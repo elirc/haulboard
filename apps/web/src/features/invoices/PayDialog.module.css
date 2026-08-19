@@ -1,0 +1,6 @@
+.fields {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+}
