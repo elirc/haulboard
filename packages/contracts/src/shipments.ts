@@ -116,6 +116,18 @@ export interface ShipmentSummary {
   createdAt: string;
 }
 
+/**
+ * The date to show while a shipment is on its way. Null when none is still ahead. The
+ * estimate is a median, so it passes for about half of all shipments, and the date that the
+ * carrier promised can still be right then.
+ */
+export function expectedDate(
+  { estimatedAt, promisedAt }: Pick<ShipmentSummary, 'estimatedAt' | 'promisedAt'>,
+  now = new Date(),
+): string | null {
+  return [estimatedAt, promisedAt].find((date) => date && new Date(date) > now) ?? null;
+}
+
 /** `GET /api/shipments/:id`, and the answer to create and cancel. */
 export interface ShipmentDetail extends ShipmentSummary {
   bookedAt: string | null;

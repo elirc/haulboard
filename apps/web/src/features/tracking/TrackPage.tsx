@@ -1,4 +1,9 @@
-import { isFinalStatus, type TrackedPlace, type TrackedShipment } from '@haulboard/contracts';
+import {
+  expectedDate,
+  isFinalStatus,
+  type TrackedPlace,
+  type TrackedShipment,
+} from '@haulboard/contracts';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router';
@@ -43,7 +48,7 @@ export function TrackPage() {
 
 function Tracked({ shipment }: { shipment: TrackedShipment }) {
   const { status, deliveredAt } = shipment;
-  const expectedAt = shipment.estimatedAt ?? shipment.promisedAt;
+  const expectedAt = expectedDate(shipment);
   // Nobody knows the date while there is a problem, so do not promise one.
   const isMoving = !isFinalStatus(status) && status !== 'exception';
   return (
