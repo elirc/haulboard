@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequest, type Page } from '@playwright/test';
 import { PASSWORD, picture, signIn } from './support';
 
 const FERNWOOD = 'ops@fernwood.example';
+const BILLING = 'billing@haulboard.example';
 
 const warehouse = {
   name: 'Fernwood Kitchenware',
@@ -46,6 +47,39 @@ async function createShipment(page: Page, baseURL: string): Promise<string> {
   expect(answer.status(), await answer.text()).toBe(201);
   const { reference } = (await answer.json()) as { reference: string };
   return reference;
+}
+
+/** Billing staff charge extras for a shipment and issue the invoice. Returns its number. */
+async function issueInvoice(
+  request: APIRequest,
+  baseURL: string,
+  reference: string,
+): Promise<string> {
+  const staff = await request.newContext({
+    baseURL,
+    extraHTTPHeaders: { origin: new URL(baseURL).origin },
+  });
+  const post = async (path: string, data?: object): Promise<unknown> => {
+    const answer = await staff.post(path, { data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return answer.json();
+  };
+  await post('/api/auth/login', { email: BILLING, password: PASSWORD });
+  const found = await staff.get('/api/shipments', { params: { q: reference } });
+  const { items } = (await found.json()) as { items: { id: string; customer: { id: string } }[] };
+  const { id, customer } = items[0]!;
+  for (const charge of [
+    { type: 'accessorial', description: 'Liftgate at delivery', amountCents: 4550 },
+    { type: 'accessorial', description: 'Two hours of waiting', amountCents: 18_000 },
+    { type: 'adjustment', description: 'Credit for a late pickup', amountCents: -2000 },
+  ]) {
+    await post(`/api/billing/shipments/${id}/charges`, charge);
+  }
+  const { number } = (await post(`/api/billing/customers/${customer.id}/invoices`)) as {
+    number: string;
+  };
+  await staff.dispose();
+  return number;
 }
 
 test('a customer finds a shipment and cancels it', async ({ page, baseURL }) => {
@@ -138,6 +172,57 @@ test('a dispatcher looks up a customer and its shipments', async ({ page, isMobi
   await page.getByRole('link', { name: 'Show shipments' }).click();
   await expect(page.getByText('Only Fernwood Kitchenware')).toBeVisible();
   await picture(page, 'shipments-of-customer');
+});
+
+test('a customer pays an invoice in parts', async ({ page, baseURL, playwright }) => {
+  await signIn(page, FERNWOOD, '/invoices');
+  const reference = await createShipment(page, baseURL!);
+  const number = await issueInvoice(playwright.request, baseURL!, reference);
+  await page.reload();
+  await page.getByRole('link', { name: number }).click();
+  await expect(page.getByRole('link', { name: reference }).first()).toBeVisible();
+  await picture(page, 'invoice');
+
+  const dialog = page.getByRole('dialog');
+  const open = () => page.getByRole('button', { name: 'Pay', exact: true }).click();
+  const send = () => dialog.getByRole('button', { name: 'Pay' }).click();
+  // The job takes a new payment within two seconds, and the page asks every two seconds.
+  const soon = { timeout: 15_000 };
+
+  await open();
+  await dialog.getByLabel('Card').selectOption('Test card that the bank refuses');
+  await picture(page, 'invoice-pay', { wholePage: false });
+  await send();
+  await expect(page.getByText('Nothing was taken')).toBeVisible(soon);
+  await picture(page, 'invoice-refused');
+
+  await open();
+  await dialog.getByLabel('Amount in USD').fill('100');
+  await send();
+  await expect(page.getByText('$105.50')).toBeVisible(soon);
+  await expect(page.getByText('Processing')).toHaveCount(0, soon);
+  await picture(page, 'invoice-paid-in-part');
+
+  await open();
+  await send();
+  await expect(page.getByText('$0.00')).toBeVisible(soon);
+  await expect(page.getByText('Processing')).toHaveCount(0, soon);
+  await picture(page, 'invoice-paid');
+
+  await page.getByRole('main').getByRole('link', { name: 'Invoices' }).click();
+  await expect(page.getByRole('link', { name: number })).toBeVisible();
+  await picture(page, 'invoices');
+});
+
+test('billing staff look at the invoices of everybody', async ({ page }) => {
+  await signIn(page, BILLING, '/invoices');
+  const first = page.getByRole('link', { name: /^INV-/ }).first();
+  await expect(first).toBeVisible();
+  await picture(page, 'invoices-billing');
+  await first.click();
+  await expect(page.getByRole('heading', { name: 'Payments' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay', exact: true })).toHaveCount(0);
+  await picture(page, 'invoice-billing');
 });
 
 test('a driver gets the simple view', async ({ page }) => {

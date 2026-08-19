@@ -1,0 +1,14 @@
+.heading {
+  margin-bottom: calc(-1 * var(--space-2));
+  font-size: var(--text-l);
+}
+
+/* Takes no part in the layout while it is empty, or there would be two gaps. */
+.message:empty {
+  position: absolute;
+}
+
+.failed {
+  color: var(--bad);
+  font-weight: 600;
+}
