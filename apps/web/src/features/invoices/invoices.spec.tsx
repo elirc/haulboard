@@ -8,7 +8,7 @@ import {
 } from '@haulboard/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { fakeApi, fakeAuth, person } from '../../../test/fake-api';
+import { failure, fakeApi, fakeAuth, person } from '../../../test/fake-api';
 import { renderApp } from '../../../test/render-app';
 import { invoiceSections as sections } from './sections';
 
@@ -51,23 +51,27 @@ const page = (items: unknown[], total = items.length) => ({
   body: { items, page: 1, pageSize: 25, total },
 });
 
-/** The API for one invoice. It keeps the payment, and `lostAnswers` says how often it is silent. */
+/** What happens to the answer. With `lost` and `broken`, the payment is saved all the same. */
+type Accident = 'lost' | 'broken' | 'too many requests';
+
+/** The API for one invoice. Like the real one, it makes one payment for each key. */
 function fakeInvoice(
   role: Role,
   {
-    payments = [] as PaymentView[],
-    lostAnswers = 0,
+    payments = [],
+    accidents = [],
     ...start
   }: Partial<InvoiceView> & {
     payments?: PaymentView[];
-    lostAnswers?: number;
+    accidents?: Accident[];
   } = {},
 ) {
   const state = {
     invoice: invoice(start),
     payments,
-    sent: [] as { key: string | null; body: unknown }[],
+    sent: [] as { key: string; body: unknown }[],
   };
+  const byKey = new Map<string, PaymentView>();
   const path = '/api/invoices/invoice-1';
   fakeApi({
     ...fakeAuth(person(role)).routes,
@@ -75,12 +79,25 @@ function fakeInvoice(
     [`GET ${path}/lines`]: () => page([line]),
     [`GET ${path}/payments`]: () => page(state.payments),
     [`POST ${path}/payments`]: ({ body, headers }) => {
-      state.sent.push({ key: headers.get(IDEMPOTENCY_KEY_HEADER), body });
+      const accident = accidents[state.sent.length];
+      const key = headers.get(IDEMPOTENCY_KEY_HEADER)!;
       const { amountCents } = body as PayInvoiceInput;
-      state.payments = [payment({ amountCents })];
-      state.invoice = { ...state.invoice, pendingCents: amountCents };
-      if (state.sent.length <= lostAnswers) throw new TypeError('Failed to fetch');
-      return { status: 201, body: state.payments[0] };
+      state.sent.push({ key, body });
+      if (accident === 'too many requests') return failure(429, 'rate_limited', 'Wait a minute');
+
+      let saved = byKey.get(key);
+      if (saved && saved.amountCents !== amountCents) {
+        return failure(409, 'idempotency_key_reused', 'This key belongs to another amount');
+      }
+      if (!saved) {
+        saved = payment({ id: `payment-${state.payments.length + 1}`, amountCents });
+        byKey.set(key, saved);
+        state.payments = [saved, ...state.payments];
+        const pendingCents = state.invoice.pendingCents + amountCents;
+        state.invoice = { ...state.invoice, pendingCents };
+      }
+      if (accident === 'lost') throw new TypeError('Failed to fetch');
+      return { status: 201, body: accident === 'broken' ? '<html>' : saved };
     },
   });
   return state;
@@ -123,19 +140,28 @@ describe('the list of invoices', () => {
 });
 
 describe('one invoice', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   const openDialog = async (user: UserEvent) => {
     await user.click(await screen.findByRole('button', { name: 'Pay' }));
     return within(screen.getByRole('dialog', { name: 'Pay INV-2026-000001' }));
+  };
+
+  const enterAmount = async (user: UserEvent, amount: string) => {
+    const field = screen.getByLabelText('Amount in USD');
+    await user.clear(field);
+    await user.type(field, amount);
   };
 
   it('is paid in part, and the page shows how that goes on', async () => {
     const state = fakeInvoice('customer');
     const { user } = renderApp({ path: '/invoices/invoice-1', sections });
     const dialog = await openDialog(user);
-    const amount = dialog.getByLabelText('Amount in USD');
-    expect(amount).toHaveValue(1000);
-    await user.clear(amount);
-    await user.type(amount, '19.99');
+    expect(dialog.getByLabelText('Amount in USD')).toHaveValue(1000);
+    // Somebody had the page open for an hour. It still has to notice how the payment goes on.
+    const later = Date.now() + 60 * 60_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => later);
+    await enterAmount(user, '19.99');
     await user.click(dialog.getByRole('button', { name: 'Pay' }));
 
     expect(await screen.findByText(/^The payment of \$19\.99 is being/)).toBeInTheDocument();
@@ -156,7 +182,7 @@ describe('one invoice', () => {
   }, 15_000);
 
   it('gets the same payment again when no answer came', async () => {
-    const state = fakeInvoice('customer', { lostAnswers: 1 });
+    const state = fakeInvoice('customer', { accidents: ['lost'] });
     const { user } = renderApp({ path: '/invoices/invoice-1', sections });
     const dialog = await openDialog(user);
     await user.click(dialog.getByRole('button', { name: 'Pay' }));
@@ -167,6 +193,48 @@ describe('one invoice', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(state.sent).toHaveLength(2);
     expect(state.sent[1]).toEqual(state.sent[0]);
+  });
+
+  it.each<[string, Accident[], string]>([
+    ['the second try is refused', ['lost', 'too many requests'], 'Wait a minute'],
+    ['a proxy breaks the answer', ['broken'], 'We did not get an answer'],
+  ])('takes a part once when %s', async (_, accidents, lastMessage) => {
+    const state = fakeInvoice('customer', { accidents });
+    const { user } = renderApp({ path: '/invoices/invoice-1', sections });
+    const dialog = await openDialog(user);
+    await enterAmount(user, '400');
+    const send = () => user.click(dialog.getByRole('button', { name: /^(Pay|Try again)$/ }));
+    await send();
+    if (accidents.length > 1) {
+      await dialog.findByText(/^We did not get an answer/);
+      await send();
+    }
+    await dialog.findByText(new RegExp(`^${lastMessage}`));
+    await send();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(state.payments).toMatchObject([{ amountCents: 40_000 }]);
+  });
+
+  it('says that the first payment did arrive before it takes the rest', async () => {
+    const state = fakeInvoice('customer', { accidents: ['lost'] });
+    const { user } = renderApp({ path: '/invoices/invoice-1', sections });
+    let dialog = await openDialog(user);
+    await enterAmount(user, '400');
+    await user.click(dialog.getByRole('button', { name: 'Pay' }));
+    await dialog.findByText(/^We did not get an answer/);
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await screen.findByText(/^The payment of \$400\.00 is being/);
+
+    dialog = await openDialog(user);
+    expect(dialog.getByLabelText('Amount in USD')).toHaveValue(600);
+    await user.click(dialog.getByRole('button', { name: 'Pay' }));
+    await dialog.findByText(/^Your last payment did arrive after all/);
+    expect(state.payments).toHaveLength(1);
+
+    await user.click(dialog.getByRole('button', { name: 'Pay' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(state.payments.map(({ amountCents }) => amountCents)).toEqual([60_000, 40_000]);
   });
 
   it('says why a payment failed, and can still be paid', async () => {

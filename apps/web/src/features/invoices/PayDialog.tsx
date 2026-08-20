@@ -17,43 +17,41 @@ const CARD_OPTIONS = TEST_CARDS.map(({ token, label }) => ({ value: token, label
 
 interface PayDialogProps {
   invoice: InvoiceView;
+  /** Makes sure that this stays one payment, however often we send it. */
+  paymentKey: string;
+  /** Called with true when there is a payment with this key. The next one needs another key. */
+  onTried: (keyIsUsed: boolean) => void;
   onClose: () => void;
 }
 
-/** One payment. The key makes sure that it stays one, however often we send it. */
-interface Attempt {
-  key: string;
-  input: PayInvoiceInput;
-}
-
-export function PayDialog({ invoice, onClose }: PayDialogProps) {
+export function PayDialog({ invoice, paymentKey, onTried, onClose }: PayDialogProps) {
   const formId = useId();
   const client = useQueryClient();
   const path = `/api/invoices/${invoice.id}/payments`;
   const pay = useMutation({
-    mutationFn: ({ key, input }: Attempt) =>
-      api.post<PaymentView>(path, input, { headers: { [IDEMPOTENCY_KEY_HEADER]: key } }),
+    mutationFn: (input: PayInvoiceInput) =>
+      api.post<PaymentView>(path, input, { headers: { [IDEMPOTENCY_KEY_HEADER]: paymentKey } }),
     // The page behind the dialog shows how it goes on.
     onSuccess: onClose,
-    onSettled: () => {
+    onSettled: (payment, error) => {
+      onTried(payment !== undefined || isKeyUsed(error));
       void client.invalidateQueries({ queryKey: ['/api/invoices'] });
       void client.invalidateQueries({ queryKey: [path] });
     },
   });
-  // Then the payment may exist. Only the same one again is safe, so nothing can change.
+  // Then the payment may exist, so we offer the same one again. The key makes that safe.
   const unanswered = isUnanswered(pay.error) ? pay.variables : undefined;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    pay.mutate(
-      unanswered ?? {
-        key: crypto.randomUUID(),
-        input: readPayment(new FormData(event.currentTarget)),
-      },
-    );
+    pay.mutate(unanswered ?? readPayment(new FormData(event.currentTarget)));
   }
 
   const payable = payableCents(invoice);
+  const problem = unanswered
+    ? 'We did not get an answer. Try again: you pay once, even if the first try did arrive.'
+    : isKeyUsed(pay.error) &&
+      'Your last payment did arrive after all, so we did not take this one. Check what is still open before you pay again.';
   return (
     <Dialog
       title={`Pay ${invoice.number}`}
@@ -65,13 +63,7 @@ export function PayDialog({ invoice, onClose }: PayDialogProps) {
         </Button>
       }
     >
-      {unanswered ? (
-        <p role="alert">
-          We did not get an answer. Try again: you pay once, even if the first try did arrive.
-        </p>
-      ) : (
-        <FormError error={pay.error} />
-      )}
+      {problem ? <p role="alert">{problem}</p> : <FormError error={pay.error} />}
       <form id={formId} onSubmit={submit}>
         <fieldset className={styles.fields} disabled={unanswered !== undefined}>
           <TextField
@@ -102,9 +94,16 @@ export function PayDialog({ invoice, onClose }: PayDialogProps) {
   );
 }
 
-/** The API may have saved the payment: no answer came, or a proxy answered for it. */
+/** The API may have saved the payment. Only a 4xx says for sure that it did not. */
 function isUnanswered(error: unknown): boolean {
-  return error instanceof RequestError && (error.status === null || error.status >= 500);
+  if (!(error instanceof RequestError)) return false;
+  const { status } = error;
+  return status === null || status < 400 || status >= 500;
+}
+
+/** An earlier try did arrive, and it was for another amount. */
+function isKeyUsed(error: unknown): boolean {
+  return error instanceof RequestError && error.code === 'idempotency_key_reused';
 }
 
 const toAmount = (cents: number) => (cents / 100).toFixed(2);

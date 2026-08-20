@@ -13,8 +13,11 @@ export const payableCents = (invoice: Amounts) => openCents(invoice) - invoice.p
  * takes seconds. When it takes longer, the provider has a problem, and that can last hours. So
  * we slow down after a minute and stop after six: every request keeps the session alive, also
  * when nobody sits in front of the screen.
+ *
+ * `since` is when the page was opened, or when somebody last tried to pay on it.
  */
-export function pollDelay(loads: number): number | false {
-  if (loads < 30) return 2000;
-  return loads < 40 && 30_000;
+export function pollDelay(since: number): number | false {
+  const minutes = (Date.now() - since) / 60_000;
+  if (minutes < 1) return 2000;
+  return minutes < 6 && 30_000;
 }

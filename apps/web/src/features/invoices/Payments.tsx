@@ -22,15 +22,21 @@ const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: BadgeTone }> 
   failed: { label: 'Failed', tone: 'bad' },
 };
 
+interface PaymentsProps {
+  invoice: InvoiceView;
+  /** For `pollDelay`. */
+  watchedSince: number;
+}
+
 /** Every try to pay this invoice. Looks again while one of them is under way. */
-export function Payments({ invoice }: { invoice: InvoiceView }) {
+export function Payments({ invoice, watchedSince }: PaymentsProps) {
   const [page, setPage] = useState(1);
   const list = usePagedList<PaymentView>(
     `/api/invoices/${invoice.id}/payments`,
     { page },
     {
-      pollEvery: (payments, loads) =>
-        payments.some(({ status }) => status === 'pending') && pollDelay(loads),
+      pollEvery: (payments) =>
+        payments.some(({ status }) => status === 'pending') && pollDelay(watchedSince),
     },
   );
   if (list.isPending) return <Loading />;

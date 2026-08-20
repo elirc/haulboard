@@ -31,16 +31,25 @@ export function InvoicePage() {
   const id = useParams().id!;
   const { role } = useCurrentUser();
   const [paying, setPaying] = useState(false);
+  // Of the next payment. It belongs to the page and not to a click: after a lost answer there
+  // may be a payment with this key, and then the API does not make a second one.
+  const [paymentKey, setPaymentKey] = useState<string>(() => crypto.randomUUID());
+  const [watchedSince, setWatchedSince] = useState(() => Date.now());
   const from = useLocation().state as FromInvoiceList | null;
   const back = { to: `/invoices${from?.search ?? ''}`, label: 'Invoices' };
 
   const query = useQuery({
     queryKey: ['/api/invoices', id],
     queryFn: ({ signal }) => api.get<InvoiceView>(`/api/invoices/${id}`, { signal }),
-    refetchInterval: ({ state }) =>
-      state.data?.pendingCents ? pollDelay(state.dataUpdateCount) : false,
+    refetchInterval: ({ state }) => (state.data?.pendingCents ? pollDelay(watchedSince) : false),
   });
   const invoice = query.data;
+
+  function afterTry(keyIsUsed: boolean) {
+    setWatchedSince(Date.now());
+    if (keyIsUsed) setPaymentKey(crypto.randomUUID());
+  }
+
   if (!invoice) {
     return (
       <>
@@ -85,11 +94,18 @@ export function InvoicePage() {
         <Facts items={detailsOf(invoice)} />
       </Card>
       <h2 className={styles.heading}>Payments</h2>
-      <Payments invoice={invoice} />
+      <Payments invoice={invoice} watchedSince={watchedSince} />
       <h2 className={styles.heading}>Lines</h2>
       <Lines invoice={invoice} />
 
-      {paying && <PayDialog invoice={invoice} onClose={() => setPaying(false)} />}
+      {paying && (
+        <PayDialog
+          invoice={invoice}
+          paymentKey={paymentKey}
+          onTried={afterTry}
+          onClose={() => setPaying(false)}
+        />
+      )}
     </>
   );
 }
