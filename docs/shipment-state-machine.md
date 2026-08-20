@@ -112,8 +112,8 @@ shipments of the last 90 days that were delivered.
 - It changes when the status of the shipment changes. A second scan with the same status
   does not move it, and neither does a new count of the medians.
 - It is the usual time and no promise, so it passes for about half of all shipments. The
-  pages then go back to the promised date (`expectedDate()` in the contracts). The public API
-  sends both dates as they are.
+  pages then go back to the promised date, from the next day on (`expectedDate()` in the
+  contracts). The public API sends both dates as they are.
 
 ## Multi-leg shipments
 

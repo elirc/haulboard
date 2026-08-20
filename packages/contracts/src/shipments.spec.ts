@@ -36,17 +36,28 @@ describe('canCancel', () => {
 });
 
 describe('expectedDate', () => {
-  const dates = { estimatedAt: '2026-08-12T12:00:00.000Z', promisedAt: '2026-08-14T12:00:00.000Z' };
+  // Without a Z, these are times where the test runs. That is what the function goes by.
+  const at = (time: string) => new Date(`2026-08-${time}`);
+  const dates = {
+    estimatedAt: at('12T14:00').toISOString(),
+    promisedAt: at('14T12:00').toISOString(),
+  };
 
   it('is the estimate, then the promise, and only while they are ahead', () => {
-    const on = (day: string) => expectedDate(dates, new Date(`${day}T00:00:00Z`));
-    expect(on('2026-08-11')).toBe(dates.estimatedAt);
-    expect(on('2026-08-13')).toBe(dates.promisedAt);
-    expect(on('2026-08-15')).toBeNull();
+    expect(expectedDate(dates, at('11T09:00'))).toBe(dates.estimatedAt);
+    expect(expectedDate(dates, at('13T09:00'))).toBe(dates.promisedAt);
+    expect(expectedDate(dates, at('15T09:00'))).toBeNull();
+  });
+
+  it('counts until its day is over, because nobody sees the hour', () => {
+    expect(expectedDate(dates, at('12T23:59'))).toBe(dates.estimatedAt);
+    expect(expectedDate(dates, at('13T00:00'))).toBe(dates.promisedAt);
+    expect(expectedDate(dates, at('14T18:00'))).toBe(dates.promisedAt);
+    expect(expectedDate(dates, at('15T00:00'))).toBeNull();
   });
 
   it('does without the date that is missing', () => {
-    const now = new Date('2026-08-11T00:00:00Z');
+    const now = at('11T09:00');
     expect(expectedDate({ ...dates, estimatedAt: null }, now)).toBe(dates.promisedAt);
     expect(expectedDate({ estimatedAt: null, promisedAt: null }, now)).toBeNull();
   });
