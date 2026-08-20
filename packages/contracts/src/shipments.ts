@@ -120,12 +120,16 @@ export interface ShipmentSummary {
  * The date to show while a shipment is on its way. Null when none is still ahead. The
  * estimate is a median, so it passes for about half of all shipments, and the date that the
  * carrier promised can still be right then.
+ *
+ * The pages show the day and not the hour. So a date counts until its day is over, in the
+ * time zone of the device, like the day that the page shows.
  */
 export function expectedDate(
   { estimatedAt, promisedAt }: Pick<ShipmentSummary, 'estimatedAt' | 'promisedAt'>,
   now = new Date(),
 ): string | null {
-  return [estimatedAt, promisedAt].find((date) => date && new Date(date) > now) ?? null;
+  const endOfDay = (date: string) => new Date(date).setHours(24, 0, 0, 0);
+  return [estimatedAt, promisedAt].find((date) => date && endOfDay(date) > now.getTime()) ?? null;
 }
 
 /** `GET /api/shipments/:id`, and the answer to create and cancel. */
