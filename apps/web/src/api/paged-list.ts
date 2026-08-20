@@ -16,8 +16,8 @@ export interface PagedList<T> {
 }
 
 interface PagedListOptions<T> {
-  /** When to look again, in milliseconds. `loads` is how often this page was loaded so far. */
-  pollEvery?: (items: T[], loads: number) => number | false;
+  /** When to look again, in milliseconds. */
+  pollEvery?: (items: T[]) => number | false;
 }
 
 /**
@@ -35,8 +35,7 @@ export function usePagedList<T>(
     queryKey: [path, query],
     queryFn: ({ signal }) => api.get<OffsetPage<T>>(path, { query, signal }),
     placeholderData: keepPreviousData,
-    refetchInterval: ({ state }) =>
-      state.data && pollEvery ? pollEvery(state.data.items, state.dataUpdateCount) : false,
+    refetchInterval: ({ state }) => (state.data && pollEvery ? pollEvery(state.data.items) : false),
   });
   return {
     items: data?.items ?? [],
