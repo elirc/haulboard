@@ -279,6 +279,18 @@ describe('charges', () => {
       );
     };
 
+    /** The event of a delivery, as the consumer gets it. */
+    const deliveryOf = async (shipmentId: string): Promise<DomainEvent> => {
+      const { id } = await t.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: shipmentId, type: 'shipment.delivered' },
+      });
+      return {
+        id: String(id),
+        type: 'shipment.delivered',
+        aggregate: { type: 'shipment', id: shipmentId },
+      } as DomainEvent;
+    };
+
     it('go on an invoice at once, with everything else that is open', async () => {
       const { id, legId } = await booked(customerId, { priceCents: 9999, fuelCents: 999 });
       await add(id, 4500);
@@ -290,14 +302,7 @@ describe('charges', () => {
 
       // The same event again does nothing, also when there is something new.
       await add(id, 700);
-      const event = await t.prisma.outboxEvent.findFirstOrThrow({
-        where: { aggregateId: id, type: 'shipment.delivered' },
-      });
-      await t.app.get(BillingConsumer).handle({
-        id: String(event.id),
-        type: 'shipment.delivered',
-        aggregate: { type: 'shipment', id },
-      } as DomainEvent);
+      await t.app.get(BillingConsumer).handle(await deliveryOf(id));
       expect(await invoiced()).toEqual([first]);
 
       // A second delivery is another event. It costs nothing, but it takes what is new.
@@ -305,6 +310,26 @@ describe('charges', () => {
       await deliver(legId, new Date(Date.now() + 12 * 60_000));
       await t.settle();
       expect(await invoiced()).toEqual([first, ['accessorial 700']]);
+    });
+
+    it('go on one invoice each when two shipments arrive at the same moment', async () => {
+      const [first, second] = [await booked(customerId), await booked(customerId)];
+      await add(first.id, 700);
+      await deliver(first.legId);
+      await deliver(second.legId);
+
+      const consumer = t.app.get(BillingConsumer);
+      const events = [await deliveryOf(first.id), await deliveryOf(second.id)];
+      await Promise.all(events.map((event) => consumer.handle(event)));
+
+      // Whoever comes first takes the older charge, and the other one leaves it alone.
+      const invoices = await invoiced();
+      expect(invoices).toHaveLength(2);
+      expect(invoices).toEqual(
+        expect.arrayContaining([['accessorial 700', 'base 2500'], ['base 2500']]),
+      );
+      await t.settle();
+      expect(await invoiced()).toHaveLength(2);
     });
 
     it('are saved together with the invoice, or not at all', async () => {

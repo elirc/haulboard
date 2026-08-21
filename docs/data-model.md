@@ -297,6 +297,10 @@ everything that is open by then. It is made in the same transaction as the charg
 event makes one invoice. The monthly run includes these customers too. It collects what comes
 after their last delivery, such as a cancellation.
 
+If that invoice cannot be made, the charges are not saved either. So when a delivery of such a
+customer has no charge, look for a failed job in the queue `events.billing`. Redis keeps it for
+7 days.
+
 There is no table for the lines. A charge has an `invoice_id`, so it cannot be on two
 invoices, and a foreign key over three columns keeps it with its own customer and
 currency. The name and email of the customer are copied to the invoice. The total is
