@@ -159,6 +159,9 @@ happened. Webhooks can arrive twice and in any order, so receivers should rememb
 example because the parcel went to the wrong door. Then it is a new delivery with a new
 `id`, and not the same webhook again.
 
+Later we may add a field to `data`, or to the body itself, without a word before. So a
+receiver ignores what it does not know. We do not take a field away or change its meaning.
+
 `webhook-body.ts` copies these fields one by one, so a new field in our own event stays
 with us until we add it there and here.
 
