@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { CustomersModule } from '../customers/customers.module';
 import { ShipmentsModule } from '../shipments/shipments.module';
 import { DispatchService } from './dispatch.service';
+import { MovementsController } from './movements.controller';
+import { MovementsService } from './movements.service';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { PackingController } from './packing.controller';
@@ -25,6 +27,7 @@ import { WarehousesService } from './warehouses.service';
     WarehousesController,
     SkusController,
     StockController,
+    MovementsController,
     ReceiptsController,
     PutawayController,
     OrdersController,
@@ -35,6 +38,7 @@ import { WarehousesService } from './warehouses.service';
     WarehousesService,
     SkusService,
     StockService,
+    MovementsService,
     ReceiptsService,
     PutawayService,
     OrdersService,

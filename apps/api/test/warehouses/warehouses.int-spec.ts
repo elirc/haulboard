@@ -1,4 +1,4 @@
-import type { Bin, Sku } from '@haulboard/contracts';
+import type { Bin, Sku, StockMovementView } from '@haulboard/contracts';
 import { StockService } from '../../src/modules/warehouses/stock.service';
 import { systemContext } from '../../src/platform/auth/auth-context';
 import { PrismaService } from '../../src/platform/prisma/prisma.service';
@@ -8,6 +8,7 @@ import {
   createSku,
   createWarehouse,
   expectMovementsToMatchLevels,
+  putInStock,
   uniqueCode,
   warehouseInput,
 } from './fixtures';
@@ -81,6 +82,18 @@ describe('warehouses over HTTP', () => {
       expect(ids.sort()).toEqual(storage.map((bin) => bin.id).sort());
 
       await customerUser.get(url).expect(403);
+    });
+
+    it('finds a bin by the code on the shelf', async () => {
+      const { id } = await createWarehouse(t);
+      const elsewhere = await createWarehouse(t);
+      for (const code of ['A-01', 'A-011']) {
+        const bin = { code, zone: 'A', kind: 'storage' };
+        await warehouseUser.post(`/api/warehouses/${id}/bins`, bin).expect(201);
+        await warehouseUser.post(`/api/warehouses/${elsewhere.id}/bins`, bin).expect(201);
+      }
+      const { body } = await warehouseUser.get(`/api/warehouses/${id}/bins?code=a-01`).expect(200);
+      expect(body.items).toEqual([expect.objectContaining({ warehouseId: id, code: 'A-01' })]);
     });
   });
 
@@ -236,6 +249,49 @@ describe('warehouses over HTTP', () => {
         .expect(409);
       expect(res.body.error.code).toBe('stock_reserved');
       await expectMovementsToMatchLevels(t, sku.id);
+    });
+
+    it('tells what happened to the stock of one warehouse, newest first', async () => {
+      const { sku, warehouse, bin } = await stockedSku(10, 4);
+      await stockedSku(1);
+      const input = {
+        skuId: sku.id,
+        binId: bin.id,
+        expectedOnHand: 10,
+        countedOnHand: 9,
+        reason: 'One was damaged',
+      };
+      await warehouseUser.post('/api/stock/adjustments', input).expect(200);
+
+      const url = `/api/warehouses/${warehouse.id}/movements`;
+      const { body } = await dispatcher.get(url).expect(200);
+      expect(
+        body.items.map((movement: StockMovementView) => [
+          movement.kind,
+          movement.onHandChange,
+          movement.reservedChange,
+          movement.reason,
+        ]),
+      ).toEqual([
+        ['adjust', -1, 0, 'One was damaged'],
+        ['reserve', 0, 4, null],
+        ['receive', 10, 0, null],
+      ]);
+      expect(body.items[0]).toMatchObject({
+        sku: { id: sku.id },
+        bin: { id: bin.id },
+        cause: null,
+      });
+
+      const second = await createSku(t, customer.id);
+      await putInStock(t, { skuId: second.id, binId: bin.id, quantity: 5 });
+      const one = await dispatcher.get(`${url}?skuId=${second.id}`).expect(200);
+      expect(one.body.items).toEqual([expect.objectContaining({ kind: 'receive' })]);
+      const latest = await dispatcher.get(`${url}?limit=2`).expect(200);
+      expect(latest.body.items).toHaveLength(2);
+
+      await customerUser.get(url).expect(403);
+      await dispatcher.get(`/api/warehouses/${customer.id}/movements`).expect(404);
     });
 
     it('is only for warehouse staff', async () => {

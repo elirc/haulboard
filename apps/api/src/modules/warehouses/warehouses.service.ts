@@ -62,10 +62,10 @@ export class WarehousesService {
   }
 
   async listBins(warehouseId: string, query: ListBinsQuery): Promise<Page<Bin>> {
-    const { cursor, limit, kind } = query;
+    const { cursor, limit, kind, code } = query;
     await this.get(warehouseId);
     const rows = await this.prisma.client.bin.findMany({
-      where: { warehouseId, kind, ...afterCursor(cursor) },
+      where: { warehouseId, kind, code, ...afterCursor(cursor) },
       orderBy: NEWEST_FIRST,
       take: limit + 1,
     });
