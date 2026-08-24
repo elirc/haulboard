@@ -35,6 +35,14 @@ describe('pagination', () => {
     });
   });
 
+  it('goes on with newer rows in a list that starts with the oldest', () => {
+    const id = '3f0e8a52-6c1d-4b8e-9a57-2d1f0c4b7e61';
+    const { createdAt } = row(id, 2);
+    expect(afterCursor(encodeCursor(row(id, 2)), 'asc')).toEqual({
+      AND: [{ OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: id } }] }],
+    });
+  });
+
   it('compares bigint keys as numbers', () => {
     const cursor = encodeCursor(row('42', 2));
     expect(afterBigintCursor(cursor)).toMatchObject({
