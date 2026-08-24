@@ -47,6 +47,8 @@ export type CreateBinInput = z.infer<typeof createBinSchema>;
 
 export const listBinsQuerySchema = pageQuerySchema.extend({
   kind: z.enum(BIN_KINDS).optional(),
+  /** The whole code, as people type or scan it from the shelf. */
+  code: locationCode.optional(),
 });
 export type ListBinsQuery = z.infer<typeof listBinsQuerySchema>;
 
@@ -135,4 +137,43 @@ export type AdjustStockInput = z.infer<typeof adjustStockSchema>;
 export interface AdjustedStock extends StockTotals {
   skuId: string;
   binId: string;
+}
+
+/**
+ * `receive` and `ship` change what we have, `reserve` and `release` what is promised. A
+ * `move` is written twice, once for each bin.
+ */
+export const STOCK_MOVEMENT_KINDS = [
+  'receive',
+  'move',
+  'reserve',
+  'release',
+  'ship',
+  'adjust',
+] as const;
+export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
+
+/** `GET /api/warehouses/:id/movements`, newest first. */
+export const listMovementsQuerySchema = z.object({
+  skuId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).default(50),
+});
+export type ListMovementsQuery = z.output<typeof listMovementsQuerySchema>;
+
+export interface StockMovementView {
+  id: string;
+  kind: StockMovementKind;
+  sku: SkuRef;
+  bin: BinRef;
+  onHandChange: number;
+  reservedChange: number;
+  /** What it was for: a `receipt` or an `order`. Null for a putaway or an adjustment. */
+  cause: { type: string; id: string } | null;
+  /** Why somebody adjusted the stock. */
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface StockMovementList {
+  items: StockMovementView[];
 }

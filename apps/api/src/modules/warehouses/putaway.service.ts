@@ -13,11 +13,10 @@ import { InvalidInputError } from '../../platform/http/errors';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
 import { CustomersService } from '../customers/customers.service';
+import { binRef, skuRef } from './refs';
 import { SkusService } from './skus.service';
 import { StockService } from './stock.service';
 import { WarehousesService } from './warehouses.service';
-
-const binRef = { id: true, code: true, zone: true, kind: true } satisfies Prisma.BinSelect;
 
 /**
  * Brings goods from the dock to the shelves. The stock of the dock bins is the list of
@@ -51,7 +50,7 @@ export class PutawayService {
       stockLevel.findMany({
         where,
         include: {
-          sku: { select: { id: true, code: true, name: true } },
+          sku: { select: skuRef },
           bin: { select: binRef },
         },
         orderBy: [{ sku: { code: 'asc' } }, { id: 'asc' }],
