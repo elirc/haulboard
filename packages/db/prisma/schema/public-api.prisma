@@ -5,6 +5,26 @@ enum ApiScope {
   @@map("api_scope")
 }
 
+/// The answer to a request of the public API that created something. A repeat of the request
+/// gets it again, instead of a second shipment. Deleted after a week.
+model IdempotencyKey {
+  customerId  String   @map("customer_id") @db.Uuid
+  /// Chosen by the customer.
+  key         String
+  /// SHA-256 of what was asked for, to notice a key that comes with another request.
+  requestHash String   @map("request_hash")
+  /// Json and not jsonb, which would change the order of the fields. Null only inside the
+  /// transaction that does the work.
+  answer      Json?    @db.Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@id([customerId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
 /// Lets the systems of one customer call the public API. See docs/public-api.md.
 model ApiKey {
   id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
