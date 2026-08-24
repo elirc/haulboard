@@ -40,6 +40,7 @@ model Customer {
   invoices  Invoice[]
   orders    Order[]
   apiKeys   ApiKey[]
+  idempotencyKeys IdempotencyKey[]
 
   @@map("customers")
 }
