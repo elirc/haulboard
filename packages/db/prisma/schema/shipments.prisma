@@ -106,6 +106,7 @@ model Shipment {
   charges        Charge[]
   packages       Package[]
   trackingLink   TrackingLink?
+  exceptions     ShipmentException[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -135,9 +136,10 @@ model ShipmentLeg {
 
   shipment Shipment      @relation(fields: [shipmentId], references: [id])
   carrier  Carrier       @relation(fields: [carrierId], references: [id])
-  label    CarrierLabel?
-  stops    RouteStop[]
-  poll     TrackingPoll?
+  label      CarrierLabel?
+  stops      RouteStop[]
+  poll       TrackingPoll?
+  exceptions ShipmentException[]
 
   @@unique([shipmentId, sequence])
   @@unique([carrierId, trackingNumber])
@@ -196,4 +198,59 @@ model ShipmentStatusHistory {
 
   @@index([shipmentId, occurredAt])
   @@map("shipment_status_history")
+}
+
+/// See the contracts.
+enum ExceptionResolution {
+  resumed
+  moved_on
+  cancelled
+
+  @@map("exception_resolution")
+}
+
+/// One time that a shipment had the status `exception`. `ShipmentStatusService` opens and
+/// resolves it together with the status, so a shipment has at most one that is open.
+model ShipmentException {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shipmentId   String    @map("shipment_id") @db.Uuid
+  customerId   String    @map("customer_id") @db.Uuid
+  /// The leg with the problem.
+  legId        String?   @map("leg_id") @db.Uuid
+  reason       String?
+  /// StatusSource in the contracts
+  source       String
+  /// When it went wrong, by the clock of whoever reported it.
+  occurredAt   DateTime  @map("occurred_at") @db.Timestamptz(3)
+  /// The dispatcher who takes care of it.
+  assigneeId   String?   @map("assignee_id") @db.Uuid
+  resolution   ExceptionResolution?
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(3)
+  /// Null when a report of a carrier or driver ended it.
+  resolvedById String?   @map("resolved_by_id") @db.Uuid
+  /// When we heard about it.
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  shipment Shipment        @relation(fields: [shipmentId], references: [id])
+  customer Customer        @relation(fields: [customerId], references: [id])
+  leg      ShipmentLeg?    @relation(fields: [legId], references: [id])
+  notes    ExceptionNote[]
+
+  @@index([shipmentId])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@map("shipment_exceptions")
+}
+
+/// For our staff only. Customers read the reason of the exception, and never these.
+model ExceptionNote {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  exceptionId String   @map("exception_id") @db.Uuid
+  authorId    String   @map("author_id") @db.Uuid
+  text        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  exception ShipmentException @relation(fields: [exceptionId], references: [id])
+
+  @@index([exceptionId, createdAt])
+  @@map("exception_notes")
 }
