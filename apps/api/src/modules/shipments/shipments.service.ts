@@ -105,13 +105,14 @@ export class ShipmentsService {
     };
   }
 
-  async get(caller: Caller, id: string): Promise<ShipmentDetail> {
-    const row = await this.prisma.client.shipment.findFirst({
+  /** With the `tx` of the caller, it also sees a shipment that is not committed yet. */
+  async get(caller: Caller, id: string, db: Tx = this.prisma.client): Promise<ShipmentDetail> {
+    const row = await db.shipment.findFirst({
       where: scopeToTenant(caller, { id }),
       select: detailFields,
     });
     if (!row) throw new NotFoundError('Shipment');
-    const customers = await this.customers.refs([row.customerId]);
+    const customers = await this.customers.refs([row.customerId], db);
     return toDetail(row, customers.get(row.customerId)!);
   }
 

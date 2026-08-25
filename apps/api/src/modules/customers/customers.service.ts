@@ -76,8 +76,11 @@ export class CustomersService {
    * Names for ids that another module already holds. It does not check who is asking:
    * only pass ids from rows that the caller may see.
    */
-  async refs(ids: readonly string[]): Promise<Map<string, CustomerRef>> {
-    const customers = await this.prisma.client.customer.findMany({
+  async refs(
+    ids: readonly string[],
+    db: Tx = this.prisma.client,
+  ): Promise<Map<string, CustomerRef>> {
+    const customers = await db.customer.findMany({
       where: { id: { in: [...new Set(ids)] } },
       select: { id: true, code: true, name: true },
     });
