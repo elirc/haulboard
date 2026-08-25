@@ -2,9 +2,11 @@ import type { ShipmentStatus } from '@haulboard/contracts';
 import {
   currentLegIndex,
   decideLeg,
+  shipmentStatusAfterProblem,
   shipmentStatusFromLegs,
   showsPickup,
   type LegReport,
+  type LegToResume,
   type ReportSource,
 } from './leg-rules';
 
@@ -147,5 +149,37 @@ describe('currentLegIndex', () => {
     [['cancelled'], -1],
   ])('%j is leg %i', (statuses, index) => {
     expect(currentLegIndex(statuses)).toBe(index);
+  });
+});
+
+describe('shipmentStatusAfterProblem', () => {
+  const gone = { startedAt: at('09:00:00'), carrierService: 'GROUND', trackingNumber: 'PX1' };
+  const waiting = { ...gone, startedAt: null };
+  const noLabel = { ...waiting, trackingNumber: null };
+  const ownFleet = { ...noLabel, carrierService: null };
+
+  it.each<[string, LegToResume[], ShipmentStatus | null]>([
+    ['the carrier has the goods', [{ ...gone, status: 'exception' }], 'in_transit'],
+    ['nobody has picked them up', [{ ...waiting, status: 'exception' }], 'booked'],
+    ['the label is missing', [{ ...noLabel, status: 'exception' }], null],
+    ['our own driver takes them', [{ ...ownFleet, status: 'exception' }], 'booked'],
+    [
+      'other legs took the place of the one that failed',
+      [
+        { ...noLabel, status: 'cancelled' },
+        { ...noLabel, status: 'booked' },
+      ],
+      'booked',
+    ],
+    [
+      'the goods wait between two legs',
+      [
+        { ...gone, status: 'delivered' },
+        { ...waiting, status: 'exception' },
+      ],
+      'in_transit',
+    ],
+  ])('when %s', (_, legs, expected) => {
+    expect(shipmentStatusAfterProblem(legs)).toBe(expected);
   });
 });
