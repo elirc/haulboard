@@ -18,7 +18,8 @@ export const SHIPMENT_STATUSES_V1 = [
 ] as const;
 export type ShipmentStatusV1 = (typeof SHIPMENT_STATUSES_V1)[number];
 
-export type ServiceLevelV1 = 'economy' | 'standard' | 'express' | 'same_day';
+export const SERVICE_LEVELS_V1 = ['economy', 'standard', 'express', 'same_day'] as const;
+export type ServiceLevelV1 = (typeof SERVICE_LEVELS_V1)[number];
 
 const instant = z.iso.datetime({ offset: true });
 
@@ -46,6 +47,48 @@ export const listShipmentsV1Schema = z
     { path: ['createdTo'], message: 'Must be later than createdFrom' },
   );
 export type ListShipmentsV1Query = z.output<typeof listShipmentsV1Schema>;
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+/** We send null for what is not there, so we take it as well. */
+const optionalText = (max: number) => z.string().trim().max(max).nullish();
+const millimetres = z.number().int().positive().max(5_000);
+
+const newAddressV1Schema = z.strictObject({
+  name: text(120),
+  line1: text(200),
+  line2: optionalText(200),
+  city: text(100),
+  region: text(50),
+  postalCode: z.string().trim().min(3).max(12),
+  country: z.string().regex(/^[A-Z]{2}$/, 'Use two capital letters, such as US'),
+  phone: optionalText(30),
+});
+export type NewAddressV1 = z.output<typeof newAddressV1Schema>;
+
+/** Strict all the way down. Otherwise a misspelled field would be lost without a word. */
+export const createShipmentV1Schema = z.strictObject({
+  serviceLevel: z.enum(SERVICE_LEVELS_V1).default('standard'),
+  origin: newAddressV1Schema,
+  destination: newAddressV1Schema,
+  parcels: z
+    .array(
+      z.strictObject({
+        weightGrams: z.number().int().positive().max(2_000_000),
+        lengthMm: millimetres,
+        widthMm: millimetres,
+        heightMm: millimetres,
+        description: optionalText(200),
+      }),
+    )
+    .min(1)
+    .max(50),
+  customerRef: text(100).nullish(),
+});
+export type CreateShipmentV1 = z.output<typeof createShipmentV1Schema>;
+
+/** The body can be left out. */
+export const cancelShipmentV1Schema = z.strictObject({ reason: text(500).nullish() }).default({});
+export type CancelShipmentV1 = z.output<typeof cancelShipmentV1Schema>;
 
 export interface AddressV1 {
   name: string;
