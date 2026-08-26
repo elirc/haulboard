@@ -264,6 +264,9 @@ An API key belongs to an account, not to the person who created it, so it goes o
 when they leave. `last_used_at` is up to a minute behind. A revoked key keeps its row,
 because the audit log refers to it.
 
+`idempotency_keys` has the answers to requests that created something through the public
+API, by account and by the key that the customer chose. A repeat gets the saved answer.
+
 A notification belongs to one user, not to an account, and is read by `user_id`.
 `notification_preferences` holds only what someone changed; the defaults are in
 `packages/contracts`. `notification_contacts` holds the phone number and time zone
@@ -341,6 +344,7 @@ The `housekeeping` job runs once a day and deletes in batches:
 | `outbox_events` | 7 days after they were relayed, never before | Consumers have their own copy. A week is for looking into a problem |
 | `processed_events` | after 30 days | Without its marker, an event could be handled twice. Repeats come within hours, except when somebody starts an old failed job again |
 | `sessions`, `password_tokens` | when they have expired | They no longer work |
+| `idempotency_keys` | after 7 days | The [public API](public-api.md#repeating-a-request) promises a week. The answers have addresses in them, so not longer |
 | `carrier_calls` | after 30 days | Long enough to compare a bad week with the one before it |
 | `tracking_polls` | after 3 days | A leg on its way gets a new time every few minutes, so an old one belongs to a leg that we no longer ask about |
 | `inbound_webhook_receipts` | after 30 days when processed, after 90 when failed, never while pending | The events live on in `tracking_events`. A failed receipt is the only copy of its events |

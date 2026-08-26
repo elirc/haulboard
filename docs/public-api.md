@@ -1,6 +1,6 @@
 # Public API
 
-The systems of our customers read their shipments under `/public/v1`. The web app has its
+The systems of our customers read, create and cancel their shipments under `/public/v1`. The web app has its
 own API under `/api`, which can change with every release. Nobody outside should use it.
 
 In development, the public API is at `http://localhost:3400/public/v1`.
@@ -18,8 +18,8 @@ curl http://localhost:3400/public/v1/shipments -H "Authorization: Bearer $HAULBO
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Everything on this page |
-| `write` | Nothing yet. It is for creating shipments, and does not include `read` |
+| `read` | The list, and one shipment |
+| `write` | Creating and cancelling shipments. It does not include `read`, but the answer to a write shows the shipment |
 
 - **A key belongs to the account**, not to the person who created it. It goes on working
   when that person leaves. If they knew the key, replace it.
@@ -28,7 +28,7 @@ curl http://localhost:3400/public/v1/shipments -H "Authorization: Bearer $HAULBO
 - **A key that leaked:** revoke it first. It stops working with the next request. Our
   admins can do that too, but they cannot create keys.
 - **Keep keys on a server.** Everybody can read what is in a web page or an app.
-- An account that is suspended can still read.
+- An account that is suspended can still read and cancel, but it cannot create shipments.
 
 ## Endpoints
 
@@ -99,6 +99,61 @@ One shipment by its `id`. The same fields as in the list, and:
 The statuses are explained in [the state machine](shipment-state-machine.md). The history is
 in the order in which we heard about it, so `occurredAt` can go back in time.
 
+### `POST /public/v1/shipments`
+
+Creates a shipment. It needs an [`Idempotency-Key`](#repeating-a-request).
+
+```bash
+curl http://localhost:3400/public/v1/shipments \
+  -H "Authorization: Bearer $HAULBOARD_KEY" \
+  -H "Idempotency-Key: 0b9d7c52-5f0e-4c1b-9a58-6f0f6f1d2c11" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customerRef": "PO-7781",
+    "origin": {
+      "name": "Fernwood Kitchenware", "line1": "12 Mill Road",
+      "city": "Chicago", "region": "IL", "postalCode": "60607", "country": "US"
+    },
+    "destination": {
+      "name": "Quillon Books", "line1": "4 Station Street",
+      "city": "Denver", "region": "CO", "postalCode": "80202", "country": "US"
+    },
+    "parcels": [{ "weightGrams": 1200, "lengthMm": 300, "widthMm": 200, "heightMm": 100 }]
+  }'
+```
+
+| Field | Meaning |
+| --- | --- |
+| `origin`, `destination` | `line2` and `phone` can be left out. `country` is two capital letters |
+| `parcels` | 1 to 50. Whole grams and millimetres. `description` can be left out |
+| `serviceLevel` | `economy`, `standard`, `express` or `same_day`, normally `standard` |
+| `customerRef` | Your own number, such as a purchase order. Can be left out |
+
+The answer is a `201` with the same fields as `GET /public/v1/shipments/:id`. The shipment
+starts as `created`. It has no price and no carrier until somebody books it in the web app.
+
+### `POST /public/v1/shipments/:id/cancel`
+
+Cancels a shipment that was not picked up yet. The body can be left out, or have a `reason`,
+which then appears in the history. The answer is a `200` with the shipment. When it is
+cancelled already, the answer is the same, so you can repeat this request without a key.
+
+Once the label is bought, cancelling costs a fee.
+
+## Repeating a request
+
+When an answer gets lost, you cannot know whether the shipment was created. So send a new
+`Idempotency-Key` with every new shipment, and **the same key when you repeat the request**.
+A UUID is a good key. It can have up to 100 letters, digits and signs, without spaces.
+
+- **The same key and the same request** give the first answer again, even when the shipment
+  has changed since. Nothing is created twice, also when both requests arrive together.
+- **The same key with another request** is a `409` with `idempotency_key_reused`.
+- **A request that failed** does not use up its key. Repeat it with the same one.
+- A key belongs to the account and not to the API key, so you can change the API key in
+  between.
+- We remember a key for 7 days. After that, it creates a new shipment.
+
 ## Limits
 
 Each key has 120 requests a minute. The minute starts with the first request. Every answer
@@ -134,18 +189,22 @@ Decide by the HTTP status and `code`. The `message` is for people and can change
 | 401 | `unauthorized` | The key is missing, unknown or revoked. Do not repeat the request |
 | 403 | `forbidden` | The key does not have the scope |
 | 404 | `not_found` | There is no such shipment in your account |
-| 422 | `invalid_input` | A parameter is wrong or unknown. `details` says which |
+| 409 | `idempotency_key_reused` | The key belongs to another request. Take a new one for a new shipment |
+| 409 | `invalid_transition` | It is too late to cancel this shipment |
+| 409 | `customer_not_active` | The account is suspended. Contact us |
+| 422 | `invalid_input` | A parameter, a field or a header is wrong, missing or unknown. `details` says which |
 | 429 | `rate_limited` | Wait for `Retry-After`, then repeat |
 | 5xx | | Our problem. Repeat, and wait longer each time |
 
-Unknown parameters are refused. Otherwise a typo in a filter would return every shipment.
+Unknown parameters and fields are refused. Otherwise a typo in a filter would return every
+shipment, and a typo in a field would be lost without a word.
 
 ## Versions
 
 The version is in the path. **We change `v1` only in ways that a careful client does not
 notice.** Without notice, we may add:
 
-- endpoints, optional parameters and response headers;
+- endpoints, optional parameters and fields, and response headers;
 - fields in an answer;
 - values of `status`, `serviceLevel`, `carrier.id` and error `code`.
 
@@ -173,3 +232,5 @@ Then `v2` starts next to `v1`:
 - A new route needs `@ApiKeyAuth('read')` or `@ApiKeyAuth('write')` on the method. The guard
   sets the same `AuthContext` as a session, with the role `customer`, so the services check
   the account as usual.
+- A route that creates something runs its work in `IdempotencyService.once()`. The key, the
+  work and the answer are one transaction, so `work` must not call another system.
