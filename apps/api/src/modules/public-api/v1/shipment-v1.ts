@@ -1,6 +1,9 @@
 import type {
   Address,
   AddressV1,
+  CreateShipmentInput,
+  CreateShipmentV1,
+  NewAddressV1,
   ShipmentDetail,
   ShipmentDetailV1,
   ShipmentSummary,
@@ -55,6 +58,35 @@ export function toShipmentDetailV1(shipment: ShipmentDetail): ShipmentDetailV1 {
       occurredAt: entry.occurredAt,
       reason: entry.reason,
     })),
+  };
+}
+
+export function fromCreateV1(input: CreateShipmentV1): CreateShipmentInput {
+  return {
+    serviceLevel: input.serviceLevel,
+    origin: fromAddressV1(input.origin),
+    destination: fromAddressV1(input.destination),
+    parcels: input.parcels.map((parcel) => ({
+      weightGrams: parcel.weightGrams,
+      lengthMm: parcel.lengthMm,
+      widthMm: parcel.widthMm,
+      heightMm: parcel.heightMm,
+      description: parcel.description ?? undefined,
+    })),
+    customerRef: input.customerRef ?? undefined,
+  };
+}
+
+function fromAddressV1(address: NewAddressV1): Address {
+  return {
+    name: address.name,
+    line1: address.line1,
+    line2: address.line2 ?? undefined,
+    city: address.city,
+    region: address.region,
+    postalCode: address.postalCode,
+    country: address.country,
+    phone: address.phone ?? undefined,
   };
 }
 
