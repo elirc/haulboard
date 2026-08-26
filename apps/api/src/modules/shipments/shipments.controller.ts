@@ -3,12 +3,14 @@ import {
   createShipmentSchema,
   listShipmentsQuerySchema,
   replaceLegsSchema,
+  reportProblemSchema,
   type CancelShipmentInput,
   type CreateShipmentInput,
   type ListShipmentsQuery,
   type Page,
   type QuoteView,
   type ReplaceLegsInput,
+  type ReportProblemInput,
   type ShipmentDetail,
   type ShipmentSummary,
 } from '@haulboard/contracts';
@@ -75,6 +77,17 @@ export class ShipmentsController {
     @Param('id', new IdPipe('Shipment')) id: string,
   ): Promise<QuoteView> {
     return this.quotes.createFor(auth, id);
+  }
+
+  /** For a problem that nobody reported, and to reopen a shipment that was delivered. */
+  @Roles('dispatcher')
+  @Post(':id/exceptions')
+  reportProblem(
+    @Auth() auth: AuthContext,
+    @Param('id', new IdPipe('Shipment')) id: string,
+    @Body(new ZodPipe(reportProblemSchema)) { reason }: ReportProblemInput,
+  ): Promise<ShipmentDetail> {
+    return this.shipments.reportProblem(auth, id, reason);
   }
 
   @Roles('dispatcher')

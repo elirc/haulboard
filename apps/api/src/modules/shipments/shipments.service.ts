@@ -121,6 +121,14 @@ export class ShipmentsService {
     );
     return this.get(caller, id);
   }
+
+  /** Somebody heard of a problem before the carrier did. Reopens a delivered shipment. */
+  async reportProblem(caller: Caller, id: string, reason: string): Promise<ShipmentDetail> {
+    await this.prisma.transaction((tx) =>
+      this.status.transition(tx, caller, { shipmentId: id, to: 'exception', reason }),
+    );
+    return this.get(caller, id);
+  }
 }
 
 /** For a quote that comes too late: the shipment was booked or cancelled. */
