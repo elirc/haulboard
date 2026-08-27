@@ -1,3 +1,4 @@
+import { IDEMPOTENCY_KEY_HEADER } from '@haulboard/contracts';
 import { Prisma } from '@haulboard/db';
 import {
   createParamDecorator,
@@ -19,11 +20,11 @@ const KEY_FORMAT = /^[\x21-\x7e]{1,100}$/;
 /** The `Idempotency-Key` header. A request without one is refused. */
 export const IdempotencyKey = createParamDecorator(
   (_data: unknown, context: ExecutionContext): string => {
-    const key = context.switchToHttp().getRequest<Request>().header('idempotency-key');
+    const key = context.switchToHttp().getRequest<Request>().header(IDEMPOTENCY_KEY_HEADER);
     if (key && KEY_FORMAT.test(key)) return key;
     const message = 'Send 1 to 100 letters, digits or signs without spaces, such as a new UUID';
-    throw new InvalidInputError('This request needs an Idempotency-Key header', [
-      { path: 'Idempotency-Key', message },
+    throw new InvalidInputError(`This request needs a header ${IDEMPOTENCY_KEY_HEADER}`, [
+      { path: IDEMPOTENCY_KEY_HEADER, message },
     ]);
   },
 );

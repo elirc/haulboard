@@ -1,6 +1,9 @@
 import type { ApiScope, CreatedApiKey, ShipmentDetailV1 } from '@haulboard/contracts';
 import { randomUUID } from 'node:crypto';
+import { IdempotencyService } from '../../src/modules/public-api/idempotency.service';
+import type { Tx } from '../../src/platform/prisma/prisma.service';
 import { createTestApp, type TestApp, type TestClient } from '../support/app';
+import { untilSomeoneWaitsFor } from '../support/locks';
 import { bookedShipment, shipmentBody } from '../support/shipments';
 
 const URL = '/public/v1/shipments';
@@ -75,6 +78,25 @@ describe('public API v1, creating and cancelling shipments', () => {
       expect(await countOf(body.customerRef)).toBe(1);
     });
 
+    it('lets the request that waits do the work when the first one fails', async () => {
+      const idempotency = t.app.get(IdempotencyService);
+      const [idempotencyKey, request] = [randomUUID(), { operation: 'test', input: {} }];
+      const once = (work: (tx: Tx) => Promise<object>) =>
+        idempotency.once(customerId, idempotencyKey, request, work);
+      let second: Promise<object> = Promise.resolve({});
+      const first = once(async (tx) => {
+        const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        second = once(() => Promise.resolve({ from: 'the second' }));
+        await untilSomeoneWaitsFor(t.prisma, me!.pid);
+        throw new Error('The first one fails');
+      });
+      await expect(first).rejects.toThrow('The first one fails');
+      expect(await second).toEqual({ from: 'the second' });
+      expect(await once(() => Promise.resolve({ from: 'the third' }))).toEqual({
+        from: 'the second',
+      });
+    });
+
     it('refuses a key that comes with another request', async () => {
       const [idempotencyKey, other] = [randomUUID(), withRef(`PO-${randomUUID()}`)];
       await create(idempotencyKey).expect(201);
@@ -132,6 +154,20 @@ describe('public API v1, creating and cancelling shipments', () => {
       ];
       for (const value of wrong) await create(randomUUID(), value).expect(422);
     });
+
+    it('refuses text that the database cannot store', async () => {
+      const { origin } = shipmentBody();
+      for (const name of ['a\0b', 'half an emoji \ud83d']) {
+        const body = { ...shipmentBody(), origin: { ...origin, name } };
+        const refused = await create(randomUUID(), body).expect(422);
+        expect(refused.body.error.details).toEqual([
+          { path: 'origin.name', message: expect.any(String) },
+        ]);
+      }
+      const whole = { ...shipmentBody(), origin: { ...origin, name: 'Whole \u{1f69a}' } };
+      const { body } = await create(randomUUID(), whole).expect(201);
+      expect(body.origin.name).toBe('Whole \u{1f69a}');
+    });
   });
 
   describe('cancel', () => {
@@ -145,6 +181,31 @@ describe('public API v1, creating and cancelling shipments', () => {
       });
       const repeat = await post(`${URL}/${id}/cancel`, { reason: 'Ordered twice' }).expect(200);
       expect(repeat.body).toEqual(first.body);
+    });
+
+    it('refuses a body that is not JSON, instead of losing the reason', async () => {
+      const { id } = await bookedShipment(t, customerId);
+      const reason = JSON.stringify({ reason: 'Ordered twice' });
+      const send = (type: string, body: string) =>
+        t
+          .anonymous()
+          .post(`${URL}/${id}/cancel`)
+          .set({ Authorization: `Bearer ${key}`, 'Content-Type': type })
+          .send(body);
+      const others = [
+        ['text/plain', reason],
+        ['application/x-www-form-urlencoded', 'reason=Ordered+twice'],
+      ] as const;
+      for (const [type, body] of others) {
+        const refused = await send(type, body).expect(422);
+        expect(refused.body.error.details[0].path).toBe('Content-Type');
+      }
+      const broken = await send('application/json', reason.slice(1)).expect(400);
+      expect(broken.body.error.code).toBe('invalid_body');
+      const large = JSON.stringify({ reason: 'x'.repeat(1_100_000) });
+      const refused = await send('application/json', large).expect(413);
+      expect(refused.body.error.code).toBe('invalid_body');
+      expect((await get(id).expect(200)).body.status).toBe('booked');
     });
 
     it('is too late after the pickup', async () => {
