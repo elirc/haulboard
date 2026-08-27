@@ -17,4 +17,16 @@ export const warehouseSections: Section[] = [
       },
     ],
   },
+  {
+    path: 'putaway',
+    label: 'Putaway',
+    group: 'Warehouse',
+    roles: ['warehouse'],
+    routes: [
+      {
+        index: true,
+        lazy: async () => ({ Component: (await import('./PutawayPage')).PutawayPage }),
+      },
+    ],
+  },
 ];
