@@ -8,6 +8,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { isBodyParserError, UnreadableBodyError } from './body-errors';
 import { correlationId } from './correlation';
 import { DomainError, RateLimitedError } from './errors';
 
@@ -42,27 +43,11 @@ export class ErrorFilter implements ExceptionFilter {
       const message = 'This already exists';
       return { status: 409, body: { error: { code: 'conflict', message } } };
     }
-    if (isBodyParserError(error)) {
-      return {
-        status: error.status,
-        body: { error: { code: 'invalid_body', message: 'The request body could not be read' } },
-      };
-    }
+    // From the parsers that Nest adds by itself, which come after `nameBodyErrors`.
+    if (isBodyParserError(error)) return this.describe(new UnreadableBodyError(error.status));
     return {
       status: 500,
       body: { error: { code: 'internal', message: 'Something went wrong on our side' } },
     };
   }
-}
-
-function isBodyParserError(error: unknown): error is { status: number; type: string } {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'type' in error &&
-    'status' in error &&
-    typeof error.status === 'number' &&
-    error.status >= 400 &&
-    error.status < 500
-  );
 }
