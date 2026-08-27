@@ -125,18 +125,25 @@ curl http://localhost:3400/public/v1/shipments \
 | Field | Meaning |
 | --- | --- |
 | `origin`, `destination` | `line2` and `phone` can be left out. `country` is two capital letters |
-| `parcels` | 1 to 50. Whole grams and millimetres. `description` can be left out |
+| `parcels` | 1 to 50. Whole grams and millimetres. `description` can be left out, but [use it](#which-parcel-is-which) when you send several |
 | `serviceLevel` | `economy`, `standard`, `express` or `same_day`, normally `standard` |
 | `customerRef` | Your own number, such as a purchase order. Can be left out |
 
 The answer is a `201` with the same fields as `GET /public/v1/shipments/:id`. The shipment
 starts as `created`. It has no price and no carrier until somebody books it in the web app.
 
+#### Which parcel is which
+
+**The order of `parcels` in an answer means nothing**, and it is usually not the order of your
+request. To keep our `id` next to your own box, put your number for the box in `description`
+and look for that.
+
 ### `POST /public/v1/shipments/:id/cancel`
 
 Cancels a shipment that was not picked up yet. The body can be left out, or have a `reason`,
-which then appears in the history. The answer is a `200` with the shipment. When it is
-cancelled already, the answer is the same, so you can repeat this request without a key.
+which then appears in the history. A body that is not JSON is refused. The answer is a `200`
+with the shipment. When it is cancelled already, the answer is the same, so you can repeat this
+request without a key.
 
 Once the label is bought, cancelling costs a fee.
 
@@ -186,6 +193,7 @@ Decide by the HTTP status and `code`. The `message` is for people and can change
 
 | Status | `code` | What to do |
 | --- | --- | --- |
+| 400, 413 | `invalid_body` | The body is not valid JSON, or has more than 1 MB. Do not repeat it as it is |
 | 401 | `unauthorized` | The key is missing, unknown or revoked. Do not repeat the request |
 | 403 | `forbidden` | The key does not have the scope |
 | 404 | `not_found` | There is no such shipment in your account |

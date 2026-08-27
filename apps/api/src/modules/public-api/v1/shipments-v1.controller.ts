@@ -9,7 +9,7 @@ import {
   type ShipmentDetailV1,
   type ShipmentV1,
 } from '@haulboard/contracts';
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import type { AuthContext } from '../../../platform/auth/auth-context';
 import { Auth } from '../../../platform/auth/decorators';
 import { customerForWrite } from '../../../platform/auth/tenant';
@@ -19,6 +19,7 @@ import { ZodPipe } from '../../../platform/http/zod.pipe';
 import { ShipmentsService } from '../../shipments/shipments.service';
 import { ApiKeyAuth } from '../api-key.guard';
 import { IdempotencyKey, IdempotencyService } from '../idempotency.service';
+import { JsonBody } from '../json-body';
 import { fromCreateV1, toShipmentDetailV1, toShipmentV1 } from './shipment-v1';
 
 @Controller('public/v1/shipments')
@@ -52,7 +53,7 @@ export class ShipmentsV1Controller {
   create(
     @Auth() auth: AuthContext,
     @IdempotencyKey() key: string,
-    @Body(new ZodPipe(createShipmentV1Schema)) input: CreateShipmentV1,
+    @JsonBody(new ZodPipe(createShipmentV1Schema)) input: CreateShipmentV1,
   ): Promise<ShipmentDetailV1> {
     const request = { operation: 'create shipment', input };
     return this.idempotency.once(customerForWrite(auth), key, request, async (tx) => {
@@ -68,7 +69,7 @@ export class ShipmentsV1Controller {
   async cancel(
     @Auth() auth: AuthContext,
     @Param('id', new IdPipe('Shipment')) id: string,
-    @Body(new ZodPipe(cancelShipmentV1Schema)) { reason }: CancelShipmentV1,
+    @JsonBody(new ZodPipe(cancelShipmentV1Schema)) { reason }: CancelShipmentV1,
   ): Promise<ShipmentDetailV1> {
     try {
       return toShipmentDetailV1(await this.shipments.cancel(auth, id, reason ?? undefined));
