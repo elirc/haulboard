@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { IncomingMessage } from 'node:http';
 import { APP_CONFIG, type AppConfig } from './config/config';
+import { nameBodyErrors } from './platform/http/body-errors';
 import { correlationMiddleware } from './platform/http/correlation';
 import { ErrorFilter } from './platform/http/error.filter';
 import { bigintAsString } from './platform/http/json';
@@ -20,6 +21,7 @@ export function configureHttp(app: INestApplication): void {
   // stranger before it is checked. It has to come first: one parser reads a body.
   express.useBodyParser('raw', { type: isWebhook, limit: '1mb' });
   express.useBodyParser('json', { limit: '1mb' });
+  app.use(nameBodyErrors);
   app.use(correlationMiddleware);
   app.use(cookieParser());
   app.useGlobalFilters(new ErrorFilter());
