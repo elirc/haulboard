@@ -23,6 +23,13 @@ export type ServiceLevelV1 = (typeof SERVICE_LEVELS_V1)[number];
 
 const instant = z.iso.datetime({ offset: true });
 
+/** Half of an emoji or a NUL character. JSON can hold both, and PostgreSQL cannot. */
+const UNSTORABLE = /[\0\p{Surrogate}]/u;
+const line = z
+  .string()
+  .trim()
+  .refine((value) => !UNSTORABLE.test(value), 'Has a character that is not text');
+
 /** Strict, because a filter with a typo would otherwise return everything. */
 export const listShipmentsV1Schema = z
   .strictObject({
@@ -30,9 +37,7 @@ export const listShipmentsV1Schema = z
     cursor: z.string().max(200).optional(),
     status: z.enum(SHIPMENT_STATUSES_V1).optional(),
     /** Part of our reference or of the customer's own. Empty is no filter. */
-    q: z
-      .string()
-      .trim()
+    q: line
       .max(100)
       .transform((text) => text || undefined)
       .optional(),
@@ -48,9 +53,9 @@ export const listShipmentsV1Schema = z
   );
 export type ListShipmentsV1Query = z.output<typeof listShipmentsV1Schema>;
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+const text = (max: number) => line.min(1).max(max);
 /** We send null for what is not there, so we take it as well. */
-const optionalText = (max: number) => z.string().trim().max(max).nullish();
+const optionalText = (max: number) => line.max(max).nullish();
 const millimetres = z.number().int().positive().max(5_000);
 
 const newAddressV1Schema = z.strictObject({
@@ -59,7 +64,7 @@ const newAddressV1Schema = z.strictObject({
   line2: optionalText(200),
   city: text(100),
   region: text(50),
-  postalCode: z.string().trim().min(3).max(12),
+  postalCode: line.min(3).max(12),
   country: z.string().regex(/^[A-Z]{2}$/, 'Use two capital letters, such as US'),
   phone: optionalText(30),
 });
