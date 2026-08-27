@@ -2,7 +2,8 @@
 
 A shipment has one status. It changes only through `ShipmentStatusService`, which
 locks the shipment, checks the table below, writes the history row and records the
-domain events in one transaction. It has two ways in, and `replaceLegs()` for
+domain events in one transaction. It has two ways in, `resume()` for
+[a problem that is solved](#exceptions), and `replaceLegs()` for
 [another plan](#replacing-legs):
 
 - `transition()` for decisions about the whole shipment: book, cancel, raise an
@@ -27,6 +28,7 @@ stateDiagram-v2
   out_for_delivery --> delivered
   out_for_delivery --> in_transit
   out_for_delivery --> exception
+  exception --> booked: dispatcher only
   exception --> picked_up
   exception --> in_transit
   exception --> out_for_delivery
@@ -97,6 +99,30 @@ from the web app.
   the person who made them. Reports from carriers and drivers are only in the status
   history, which names their source.
 
+## Exceptions
+
+An `exception` waits for a person. Each time that a shipment gets this status, there is a new
+row in `shipment_exceptions`, and dispatchers find it in the workbench (`GET /api/exceptions`).
+It ends together with the status, so a shipment has at most one that is open:
+
+| `resolution` | How it ended |
+| --- | --- |
+| `resumed` | A dispatcher solved the problem |
+| `moved_on` | A carrier or driver reported the next step |
+| `cancelled` | A dispatcher cancelled the shipment |
+
+- **Reporting.** `POST /api/shipments/:id/exceptions` is for problems that nobody reported,
+  such as a call from the receiver. On a delivered shipment it means: reopen it.
+- **Another report** while it is open changes its reason, leg and time, and not how long it
+  waits. The first reason stays in the status history.
+- **Resuming.** `POST /api/exceptions/:id/resume` lets the legs decide where the shipment goes
+  on. A leg that somebody has picked up (`started_at`) is `in_transit` again, any other waits
+  for its pickup as `booked`. That is the only way back to `booked`. It is not a second
+  booking, so `shipment.booked` is not published again.
+- **No label.** A leg whose label could not be bought cannot go on. The answer is
+  `label_missing`, until a dispatcher has given the shipment other legs.
+- **Notes** are for our staff. Customers read the reason of an exception word for word.
+
 ## The estimated date
 
 `estimated_at` is when the shipment will probably arrive: the time of its current status, and
@@ -146,6 +172,6 @@ carrier counts, because carriers only report problems with goods that they have.
 - The old legs become `cancelled` and get `replaced_at`. Their labels are voided. The API
   no longer shows them, and later scans of them change nothing.
 - The new legs start as `booked` and get labels of their own.
-- The status of the shipment does not change. After an `exception`, it stays there until
-  the next pickup.
+- The status of the shipment does not change. After an `exception`, it stays there until a
+  dispatcher resumes it, or until the next pickup.
 - The customer's price and promised date stay as they were.
