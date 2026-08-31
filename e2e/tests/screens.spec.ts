@@ -3,6 +3,7 @@ import { PASSWORD, picture, signIn } from './support';
 
 const FERNWOOD = 'ops@fernwood.example';
 const BILLING = 'billing@haulboard.example';
+const DISPATCH = 'dispatch@haulboard.example';
 
 const warehouse = {
   name: 'Fernwood Kitchenware',
@@ -202,7 +203,7 @@ test('a customer saves an address', async ({ page }) => {
 });
 
 test('a dispatcher looks up a customer and its shipments', async ({ page, isMobile }) => {
-  await signIn(page, 'dispatch@haulboard.example');
+  await signIn(page, DISPATCH);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await picture(page, 'home-dispatcher');
 
@@ -221,6 +222,59 @@ test('a dispatcher looks up a customer and its shipments', async ({ page, isMobi
   await page.getByRole('link', { name: 'Show shipments' }).click();
   await expect(page.getByText('Only Fernwood Kitchenware')).toBeVisible();
   await picture(page, 'shipments-of-customer');
+});
+
+test('a dispatcher solves a problem', async ({ page, baseURL }) => {
+  test.slow();
+  await signIn(page, FERNWOOD, '/shipments');
+  const { id, reference } = await bookShipment(page, baseURL!);
+  await page.context().clearCookies();
+  await signIn(page, DISPATCH, `/shipments/${id}`);
+  // A shipment cannot go on without a label, and some carriers need a while for it.
+  const trackingNumber = async () => {
+    const answer = await page.request.get(`/api/shipments/${id}`);
+    const { legs } = (await answer.json()) as { legs: { trackingNumber: string | null }[] };
+    return legs[0]?.trackingNumber ?? null;
+  };
+  await expect.poll(trackingNumber, { timeout: 60_000 }).not.toBeNull();
+
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Report a problem' }).click();
+  await dialog.getByLabel('What went wrong').fill('The gate was closed, nobody answered the bell');
+  await picture(page, 'shipment-problem', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Report' }).click();
+  const solve = page.getByRole('link', { name: 'Solve the problem' });
+  await expect(solve).toBeVisible();
+  await picture(page, 'shipment-exception');
+
+  await solve.click();
+  await expect(page.getByRole('heading', { name: `Problem with ${reference}` })).toBeVisible();
+  const take = page.getByRole('button', { name: 'Take it' });
+  await take.click();
+  await expect(take).toHaveCount(0);
+  await page.getByLabel('New note').fill('Called the warehouse. They open at 7 tomorrow.');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'open at 7' })).toBeVisible();
+  await picture(page, 'exception');
+
+  await page.getByRole('button', { name: 'Hand over' }).click();
+  await expect(dialog.getByLabel('Who takes care of it')).toBeVisible();
+  await picture(page, 'exception-hand-over', { wholePage: false });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('main').getByRole('link', { name: 'Exceptions' }).click();
+  // The page before has a link with this name too, to the shipment.
+  await expect(page.getByRole('heading', { name: 'Exceptions', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: reference })).toBeVisible();
+  await picture(page, 'exceptions');
+  await page.getByRole('link', { name: reference }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await picture(page, 'exception-resume', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Resume shipment' }).click();
+  await expect(page.getByText(`${reference} goes on`)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await picture(page, 'exception-resumed');
 });
 
 test('a customer pays an invoice in parts', async ({ page, baseURL, playwright }) => {
