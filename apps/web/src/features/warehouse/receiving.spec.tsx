@@ -137,6 +137,31 @@ describe('receiving', () => {
     expect(screen.getByLabelText('PAN, Test pan')).toHaveValue(25);
   });
 
+  it('leaves alone what is typed when another count arrives', async () => {
+    const state = fakeReceipt('warehouse');
+    const { user } = open();
+    await user.type(await screen.findByLabelText('MUG, Test mug'), '20');
+    state.receipt = receipt({ status: 'counting', lines: [line('MUG', 40, 18), line('PAN', 25)] });
+    await user.click(await button('Add an item'));
+    await user.type(screen.getByLabelText('Item code'), 'LID-28');
+    await user.type(screen.getByLabelText('Counted'), '3');
+    await user.click(await button('Add item'));
+    expect(await screen.findByLabelText('LID-28, Test lid-28')).toHaveValue(3);
+    const mugs = screen.getByLabelText('MUG, Test mug');
+    expect(mugs).toHaveValue(20);
+
+    // Not even an empty field fills up while somebody works in it.
+    await user.clear(mugs);
+    expect(mugs).toHaveValue(null);
+    await user.type(mugs, '38');
+    await user.click(await button('Complete receipt'));
+    expect(await screen.findByText(/^You entered 38, but somebody else/)).toBeInTheDocument();
+    expect(state.sent.at(-1)?.lines).toEqual([
+      { skuId: 'sku-MUG', countedQuantity: 38, previousCount: null },
+    ]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('saves the counts before it completes, and names the differences', async () => {
     const state = fakeReceipt('warehouse');
     const { user } = open();
