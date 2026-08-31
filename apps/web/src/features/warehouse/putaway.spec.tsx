@@ -96,14 +96,15 @@ describe('putaway', () => {
     const shelf = screen.getByLabelText('Shelf');
     await user.clear(screen.getByLabelText('Units'));
     await user.type(screen.getByLabelText('Units'), '10');
-    await user.clear(shelf);
-    await user.type(shelf, 'x-99');
+    // A scanner types wherever the cursor is.
+    await user.click(shelf);
+    await user.keyboard('x-99');
     await send();
     expect(await screen.findByText('There is no shelf X-99 in this warehouse')).toBeInTheDocument();
     expect(state.moved).toEqual([]);
 
-    await user.clear(shelf);
-    await user.type(shelf, 'b-02');
+    expect(shelf).toHaveFocus();
+    await user.keyboard('b-02');
     await send();
     expect(await screen.findByText('10 of KETTLE put on B-02')).toBeInTheDocument();
     expect(state.moved).toMatchObject([{ toBinId: 'bin-B-02', quantity: 10 }]);
