@@ -95,53 +95,90 @@ export type CreateShipmentV1 = z.output<typeof createShipmentV1Schema>;
 export const cancelShipmentV1Schema = z.strictObject({ reason: text(500).nullish() }).default({});
 export type CancelShipmentV1 = z.output<typeof cancelShipmentV1Schema>;
 
-export interface AddressV1 {
-  name: string;
-  line1: string;
-  line2: string | null;
-  city: string;
-  region: string;
-  postalCode: string;
-  country: string;
-  phone: string | null;
-}
+/*
+ * The answers. They are schemas, because the OpenAPI document is made from them, and because
+ * the tests compare what we really send with them.
+ */
 
-/** One shipment in the list. Times are ISO 8601 in UTC. */
-export interface ShipmentV1 {
-  id: string;
-  reference: string;
-  customerRef: string | null;
-  status: ShipmentStatusV1;
-  /** When the current status began. */
-  statusSince: string;
-  serviceLevel: ServiceLevelV1;
-  origin: AddressV1;
-  destination: AddressV1;
-  promisedAt: string | null;
-  estimatedAt: string | null;
-  deliveredAt: string | null;
-  createdAt: string;
-}
+const time = z.iso.datetime();
 
-export interface ShipmentDetailV1 extends ShipmentV1 {
-  bookedAt: string | null;
-  /** Null until the shipment is booked. */
-  price: { amountCents: number; currency: string } | null;
-  /** In travel order. Empty until the shipment is booked. */
-  legs: {
-    carrier: { id: string; name: string };
-    service: string | null;
-    trackingNumber: string | null;
-    status: ShipmentStatusV1;
-  }[];
-  parcels: {
-    id: string;
-    weightGrams: number;
-    lengthMm: number;
-    widthMm: number;
-    heightMm: number;
-    description: string | null;
-  }[];
-  /** In the order we heard about it. */
-  history: { status: ShipmentStatusV1; occurredAt: string; reason: string | null }[];
-}
+export const addressV1Schema = z.object({
+  name: z.string(),
+  line1: z.string(),
+  line2: z.string().nullable(),
+  city: z.string(),
+  region: z.string(),
+  postalCode: z.string(),
+  country: z.string().describe('Two capital letters, such as US'),
+  phone: z.string().nullable(),
+});
+export type AddressV1 = z.output<typeof addressV1Schema>;
+
+/** One shipment in the list. */
+export const shipmentV1Schema = z.object({
+  id: z.uuid(),
+  reference: z.string().describe('Our number, such as SHP-00012345'),
+  customerRef: z.string().nullable().describe('Your own number'),
+  status: z.enum(SHIPMENT_STATUSES_V1).describe('More values can be added'),
+  statusSince: time.describe('When the current status began'),
+  serviceLevel: z.enum(SERVICE_LEVELS_V1).describe('More values can be added'),
+  origin: addressV1Schema,
+  destination: addressV1Schema,
+  promisedAt: time.nullable(),
+  estimatedAt: time.nullable(),
+  deliveredAt: time.nullable(),
+  createdAt: time,
+});
+export type ShipmentV1 = z.output<typeof shipmentV1Schema>;
+
+export const shipmentPageV1Schema = z.object({
+  items: z.array(shipmentV1Schema),
+  nextCursor: z.string().nullable().describe('Null on the last page'),
+});
+
+export const shipmentDetailV1Schema = shipmentV1Schema.extend({
+  bookedAt: time.nullable(),
+  price: z
+    .object({ amountCents: z.number().int(), currency: z.string() })
+    .nullable()
+    .describe('Null until the shipment is booked'),
+  legs: z
+    .array(
+      z.object({
+        carrier: z.object({ id: z.string(), name: z.string() }),
+        service: z.string().nullable(),
+        trackingNumber: z.string().nullable(),
+        status: z.enum(SHIPMENT_STATUSES_V1),
+      }),
+    )
+    .describe('In travel order. Empty until the shipment is booked'),
+  parcels: z.array(
+    z.object({
+      id: z.uuid(),
+      weightGrams: z.number().int(),
+      lengthMm: z.number().int(),
+      widthMm: z.number().int(),
+      heightMm: z.number().int(),
+      description: z.string().nullable(),
+    }),
+  ),
+  history: z
+    .array(
+      z.object({
+        status: z.enum(SHIPMENT_STATUSES_V1),
+        occurredAt: time,
+        reason: z.string().nullable(),
+      }),
+    )
+    .describe('In the order in which we heard about it'),
+});
+export type ShipmentDetailV1 = z.output<typeof shipmentDetailV1Schema>;
+
+export const errorV1Schema = z.object({
+  error: z.object({
+    code: z.string().describe('Decide by this. More values can be added'),
+    message: z.string().describe('For people. It can change'),
+    details: z.unknown().optional(),
+    requestId: z.string().optional().describe('Tell us this when you need help'),
+  }),
+});
