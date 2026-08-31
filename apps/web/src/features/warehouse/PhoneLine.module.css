@@ -1,12 +1,12 @@
-/* A phone has no room for this column next to the button. */
-.dock {
+.line {
   display: none;
   color: var(--ink-soft);
   font-weight: 400;
 }
 
+/* The width at which tables leave out their wide columns. */
 @media (max-width: 40rem) {
-  .dock {
+  .line {
     display: block;
   }
 }
