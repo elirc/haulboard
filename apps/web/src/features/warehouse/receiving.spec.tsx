@@ -49,9 +49,12 @@ function fakeReceipt(role: Role, start: Partial<ReceiptDetail> = {}) {
     'GET /api/warehouses/warehouse-1/bins': () => ({
       body: { items: [dock, { ...dock, id: 'dock-1', code: 'DOCK-1' }], nextCursor: null },
     }),
-    'GET /api/skus': () => ({
-      body: { items: [line('LID-28', 0).sku, line('LID-20', 0).sku], nextCursor: null },
-    }),
+    'GET /api/skus': ({ query }) => {
+      const code = query.get('code');
+      const lids = [line('LID-28', 0).sku, line('LID-20', 0).sku];
+      const items = code ? lids.filter((sku) => sku.code === code) : lids;
+      return { body: { items, nextCursor: null } };
+    },
     [`POST ${path}/arrive`]: ({ body }) => {
       const { dockBinId } = body as ArriveReceiptInput;
       return update({ status: 'arrived', dockBin: { ...dock, id: dockBinId, code: 'DOCK-1' } });

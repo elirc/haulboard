@@ -26,16 +26,14 @@ export async function findShelf(warehouseId: string, code: string): Promise<Bin>
 }
 
 export async function findSku(customer: CustomerRef, code: string): Promise<SkuRef> {
-  const { items } = await api.get<Page<Sku>>('/api/skus', {
-    query: { customerId: customer.id, q: code, limit: 100 },
-  });
-  const wanted = code.toUpperCase();
-  const found =
-    items.find((sku) => sku.code === code) ??
-    items.find((sku) => sku.code.toUpperCase() === wanted);
+  const find = (query: { code: string } | { q: string; limit: number }) =>
+    api.get<Page<Sku>>('/api/skus', { query: { customerId: customer.id, ...query } });
+  const { items } = await find({ code });
+  // Codes that differ only in upper and lower case are possible, though nobody should.
+  const found = items.find((sku) => sku.code === code) ?? items[0];
   if (found) return found;
 
-  const similar = items.slice(0, 3).map((sku) => sku.code);
+  const similar = (await find({ q: code, limit: 3 })).items.map((sku) => sku.code);
   const hint = similar.length > 0 ? `. Did you mean ${similar.join(' or ')}?` : '';
   throw new UnknownCodeError(`${customer.name} has no item ${code}${hint}`);
 }
