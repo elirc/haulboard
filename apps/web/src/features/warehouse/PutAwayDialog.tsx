@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import { fieldErrors } from '../../api/errors';
 import { Button, Dialog, FormError, TextField, useToast } from '../../components';
 import { formatCount } from '../../format';
+import { CodeField } from './CodeField';
 import styles from './DialogForm.module.css';
 import { findShelf, UnknownCodeError } from './lookups';
 import { refreshStock } from './refresh-stock';
@@ -72,6 +73,15 @@ export function PutAwayDialog({ warehouseId, item, onClose }: PutAwayDialogProps
     >
       {!shelfError && <FormError error={move.error} />}
       <form id={formId} className={styles.form} onSubmit={submit}>
+        <CodeField
+          label="Shelf"
+          name="shelf"
+          hint={hintFor(suggestion)}
+          required
+          maxLength={20}
+          defaultValue={suggestion?.bin.code}
+          error={shelfError}
+        />
         <TextField
           label="Units"
           name="quantity"
@@ -81,18 +91,6 @@ export function PutAwayDialog({ warehouseId, item, onClose }: PutAwayDialogProps
           min={1}
           max={available}
           defaultValue={available}
-        />
-        <TextField
-          label="Shelf"
-          name="shelf"
-          hint={hintFor(suggestion)}
-          required
-          maxLength={20}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          defaultValue={suggestion?.bin.code}
-          error={shelfError}
         />
       </form>
     </Dialog>

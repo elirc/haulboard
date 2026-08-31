@@ -357,13 +357,14 @@ test('goods arrive, get counted and go to a shelf', async ({ page, baseURL }) =>
   await page.getByRole('button', { name: `Put away BOWL-${run}` }).click();
   await picture(page, 'putaway-dialog', { wholePage: false });
   await dialog.getByLabel('Units').fill('20');
-  await dialog.getByLabel('Shelf').fill('Z-99');
-  await dialog.getByRole('button', { name: 'Put away' }).click();
+  // A scanner types at the cursor and presses Enter. It does not empty the field first.
+  await dialog.getByLabel('Shelf').click();
+  await page.keyboard.type('Z-99');
+  await page.keyboard.press('Enter');
   await expect(dialog.getByText('There is no shelf Z-99 in this warehouse')).toBeVisible();
   await picture(page, 'putaway-no-shelf', { wholePage: false });
-  // A scanner types the code and presses Enter.
-  await dialog.getByLabel('Shelf').fill('b-05');
-  await dialog.getByLabel('Shelf').press('Enter');
+  await page.keyboard.type('b-05');
+  await page.keyboard.press('Enter');
   await expect(page.getByText(`20 of BOWL-${run} put on B-05`)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 

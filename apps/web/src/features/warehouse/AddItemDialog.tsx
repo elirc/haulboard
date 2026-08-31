@@ -1,6 +1,7 @@
 import type { ReceiptDetail } from '@haulboard/contracts';
 import { useId, type FormEvent } from 'react';
 import { Button, Dialog, FormError, TextField } from '../../components';
+import { CodeField } from './CodeField';
 import styles from './DialogForm.module.css';
 import { findSku, UnknownCodeError } from './lookups';
 import { postStep, useReceiptStep } from './use-receipt-step';
@@ -48,15 +49,12 @@ export function AddItemDialog({ receipt, onClose }: AddItemDialogProps) {
     >
       {!isUnknown && <FormError error={add.error} />}
       <form id={formId} className={styles.form} onSubmit={submit}>
-        <TextField
+        <CodeField
           label="Item code"
           name="code"
           hint="Type or scan what is on the label"
           required
           maxLength={64}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
           error={isUnknown ? add.error?.message : undefined}
         />
         <TextField

@@ -197,7 +197,9 @@ describe('receiving', () => {
       await screen.findByText('Test Kitchenware has no item LID. Did you mean LID-28 or LID-20?'),
     ).toBeInTheDocument();
 
-    await user.type(code, '-28');
+    // The code that nobody knows is selected, so the next scan replaces it.
+    expect(code).toHaveFocus();
+    await user.keyboard('LID-28');
     await user.click(await button('Add item'));
     expect(await screen.findByLabelText('LID-28, Test lid-28')).toHaveValue(3);
     expect(state.sent).toEqual([
