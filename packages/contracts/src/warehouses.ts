@@ -76,6 +76,8 @@ export const listSkusQuerySchema = pageQuerySchema.extend({
   customerId: z.uuid().optional(),
   /** Part of the code or the name. */
   q: searchSchema,
+  /** The whole code, as people type or scan it. Finds `Mug-1` for `MUG-1`, too. */
+  code: z.string().trim().min(1).max(64).optional(),
 });
 export type ListSkusQuery = z.infer<typeof listSkusQuerySchema>;
 

@@ -14,7 +14,7 @@ import { customerForWrite, scopeToTenant } from '../../platform/auth/tenant';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../platform/http/errors';
 import { afterCursor, toPage } from '../../platform/http/pagination';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
-import { containsText } from '../../platform/prisma/search';
+import { containsText, equalsText } from '../../platform/prisma/search';
 import { isForeignKeyViolation, isUniqueViolation } from './db-errors';
 
 @Injectable()
@@ -35,11 +35,12 @@ export class SkusService {
   }
 
   async list(caller: Caller, query: ListSkusQuery): Promise<Page<Sku>> {
-    const { customerId, q, cursor, limit } = query;
+    const { customerId, q, code, cursor, limit } = query;
     const text = q ? containsText(q) : undefined;
     const rows = await this.prisma.client.sku.findMany({
       where: scopeToTenant(caller, {
         customerId,
+        code: code ? equalsText(code) : undefined,
         ...(text && { OR: [{ code: text }, { name: text }] }),
         ...afterCursor(cursor),
       }),

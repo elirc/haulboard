@@ -155,6 +155,16 @@ describe('warehouses over HTTP', () => {
       const { body } = await customerUser.get(`/api/skus?q=${word}_1`).expect(200);
       expect(body.items.map((sku: Sku) => sku.code)).toEqual([`${word}_1`]);
     });
+
+    it('finds an item by its whole code, in any case', async () => {
+      const word = uniqueCode('PAN');
+      for (const code of [`${word}_1`, `${word}X1`, `${word}_12`]) {
+        await customerUser.post('/api/skus', { code, name: 'Pan' }).expect(201);
+      }
+      const url = `/api/skus?customerId=${customer.id}&code=${word.toLowerCase()}_1`;
+      const { body } = await warehouseUser.get(url).expect(200);
+      expect(body.items.map((sku: Sku) => sku.code)).toEqual([`${word}_1`]);
+    });
   });
 
   describe('stock', () => {
