@@ -17,8 +17,8 @@ import {
 import { formatCount } from '../../format';
 import { BinCode } from './BinCode';
 import { InWarehouse } from './InWarehouse';
+import { PhoneLine } from './PhoneLine';
 import { PutAwayDialog } from './PutAwayDialog';
-import styles from './PutawayPage.module.css';
 
 export function PutawayPage() {
   return (
@@ -46,7 +46,7 @@ function OnTheDock({ warehouse }: { warehouse: Warehouse }) {
       cell: ({ sku, bin }) => (
         <>
           {sku.code}
-          <span className={styles.dock}>{bin.code}</span>
+          <PhoneLine>{bin.code}</PhoneLine>
         </>
       ),
     },
