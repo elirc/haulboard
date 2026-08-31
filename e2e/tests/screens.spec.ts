@@ -3,6 +3,7 @@ import { PASSWORD, picture, signIn } from './support';
 
 const FERNWOOD = 'ops@fernwood.example';
 const BILLING = 'billing@haulboard.example';
+const WAREHOUSE = 'warehouse@haulboard.example';
 
 const warehouse = {
   name: 'Fernwood Kitchenware',
@@ -272,6 +273,122 @@ test('billing staff look at the invoices of everybody', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Payments' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pay', exact: true })).toHaveCount(0);
   await picture(page, 'invoice-billing');
+});
+
+/**
+ * Announces goods of Fernwood for Chicago, as whoever is signed in. The items are new, so that
+ * every run finds the same thing.
+ */
+async function announceGoods(page: Page, baseURL: string, run: string): Promise<string> {
+  const headers = { origin: new URL(baseURL).origin };
+  const get = async (path: string): Promise<{ items: Record<string, string>[] }> =>
+    (await page.request.get(path)).json();
+  const [mug] = (await get('/api/skus?q=MUG-BLUE')).items;
+  const chicago = (await get('/api/warehouses')).items.find(({ code }) => code === 'CHI1');
+  const { customerId } = mug!;
+
+  const lines: object[] = [];
+  for (const [code, name, expectedQuantity] of [
+    [`BOWL-${run}`, 'Mixing bowl, 24 cm', 40],
+    [`LADLE-${run}`, 'Soup ladle, steel', 120],
+    [`TRAY-${run}`, 'Serving tray, beech', null],
+  ] as const) {
+    const answer = await page.request.post('/api/skus', {
+      headers,
+      data: { customerId, code, name },
+    });
+    expect(answer.status(), await answer.text()).toBe(201);
+    const { id: skuId } = (await answer.json()) as { id: string };
+    if (expectedQuantity) lines.push({ skuId, expectedQuantity });
+  }
+  const answer = await page.request.post('/api/receipts', {
+    headers,
+    data: { customerId, warehouseId: chicago!.id, customerRef: `PO-${run}`, lines },
+  });
+  expect(answer.status(), await answer.text()).toBe(201);
+  const { reference } = (await answer.json()) as { reference: string };
+  return reference;
+}
+
+test('goods arrive, get counted and go to a shelf', async ({ page, baseURL }) => {
+  const run = String(Date.now()).slice(-5);
+  const dialog = page.getByRole('dialog');
+  await signIn(page, WAREHOUSE, '/receiving');
+  await expect(page.getByRole('link', { name: /^RCV-/ }).first()).toBeVisible();
+  const reference = await announceGoods(page, baseURL!, run);
+  await page.reload();
+  await expect(page.getByRole('link', { name: reference })).toBeVisible();
+  await picture(page, 'receiving');
+
+  await page.getByRole('link', { name: reference }).click();
+  await page.getByRole('button', { name: 'Goods have arrived' }).click();
+  await dialog.getByLabel('Dock').selectOption('DOCK-1');
+  await picture(page, 'receiving-dock', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Save dock' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByLabel(`BOWL-${run}`).fill('38');
+  await page.getByLabel(`LADLE-${run}`).fill('120');
+  await picture(page, 'receiving-count');
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  await dialog.getByLabel('Item code').fill(`tray-${run}`);
+  await dialog.getByLabel('Counted').fill('6');
+  await picture(page, 'receiving-add-item', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Add item' }).click();
+  await expect(dialog).toHaveCount(0);
+  // The other two are not saved yet, and still there.
+  await expect(page.getByLabel(`BOWL-${run}`)).toHaveValue('38');
+
+  await page.getByRole('button', { name: 'Complete receipt' }).click();
+  await expect(dialog.getByText(`BOWL-${run}: 38 came, 2 missing`)).toBeVisible();
+  await picture(page, 'receiving-complete', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Complete receipt' }).click();
+  await expect(page.getByRole('link', { name: 'Go to putaway' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await picture(page, 'receiving-completed');
+
+  await page.getByRole('link', { name: 'Go to putaway' }).click();
+  await expect(page.getByText('Which warehouse do you work in?')).toBeVisible();
+  await picture(page, 'putaway-which-warehouse');
+  await page.getByRole('combobox', { name: 'Warehouse' }).selectOption('CHI1 Chicago');
+  await expect(page.getByRole('button', { name: `Put away BOWL-${run}` })).toBeVisible();
+  await picture(page, 'putaway');
+
+  await page.getByRole('button', { name: `Put away BOWL-${run}` }).click();
+  await picture(page, 'putaway-dialog', { wholePage: false });
+  await dialog.getByLabel('Units').fill('20');
+  await dialog.getByLabel('Shelf').fill('Z-99');
+  await dialog.getByRole('button', { name: 'Put away' }).click();
+  await expect(dialog.getByText('There is no shelf Z-99 in this warehouse')).toBeVisible();
+  await picture(page, 'putaway-no-shelf', { wholePage: false });
+  // A scanner types the code and presses Enter.
+  await dialog.getByLabel('Shelf').fill('b-05');
+  await dialog.getByLabel('Shelf').press('Enter');
+  await expect(page.getByText(`20 of BOWL-${run} put on B-05`)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto('/stock');
+  await page.getByLabel('Item code or name').fill(run);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('All 3 shown')).toBeVisible();
+  await picture(page, 'stock');
+  await page.getByRole('link', { name: `BOWL-${run}` }).click();
+  await expect(page.getByRole('rowheader', { name: 'B-05' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Received' })).toBeVisible();
+  await picture(page, 'stock-item');
+
+  await page.goto('/movements');
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await file).suggestedFilename()).toBe('movements-CHI1.csv');
+  await picture(page, 'movements');
+});
+
+test('a customer looks up the stock', async ({ page }) => {
+  await signIn(page, FERNWOOD, '/stock?q=MUG-BLUE');
+  await page.getByRole('link', { name: 'MUG-BLUE' }).click();
+  await expect(page.getByRole('rowheader', { name: 'CHI1' })).toBeVisible();
+  await picture(page, 'stock-item-customer');
 });
 
 test('a driver delivers, and the customer sees the proof', async ({ page, context, isMobile }) => {
