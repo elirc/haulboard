@@ -42,7 +42,10 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
       onClose();
     },
     // After a refusal too: the shipment has probably moved on since this page was loaded.
-    onSettled: () => void client.invalidateQueries({ queryKey: ['/api/shipments'] }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['/api/shipments'] });
+      void client.invalidateQueries({ queryKey: ['/api/exceptions'] });
+    },
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {

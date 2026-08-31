@@ -34,7 +34,7 @@ function isLate({ occurredAt, recordedAt }: ShipmentHistoryEntry): boolean {
   return Date.parse(recordedAt) - Date.parse(occurredAt) > LATE_MS;
 }
 
-function sourceLabel(source: StatusSource): string {
+export function sourceLabel(source: StatusSource): string {
   if (source.startsWith('carrier:')) return 'By the carrier';
   const labels: Record<string, string> = {
     user: 'By the customer or our staff',
