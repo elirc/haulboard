@@ -1,5 +1,5 @@
 import type { Address } from './common';
-import type { ShipmentStatus } from './shipment-status';
+import type { ShipmentStatus, StatusSource } from './shipment-status';
 
 /**
  * `POST /api/shipments/:id/tracking-link`. Anybody who has the address can open it, until
@@ -32,4 +32,24 @@ export interface TrackedShipment {
   deliveredAt: string | null;
   /** Every status so far, oldest first. */
   steps: { status: ShipmentStatus; occurredAt: string }[];
+}
+
+/**
+ * `GET /api/shipments/:id/timeline`, oldest first. One thing that happened: a new status, a
+ * scan of a carrier, or a scan that gave the shipment its new status.
+ */
+export interface TimelineEntry {
+  /** Unique within one timeline. */
+  id: string;
+  /** Null for a scan that did not change the status of the shipment. */
+  status: ShipmentStatus | null;
+  /** The reason for the new status, or what the scan says. */
+  text: string | null;
+  /** Where the goods were scanned, such as `Denver, CO`. */
+  place: string | null;
+  source: StatusSource;
+  /** When it happened. */
+  occurredAt: string;
+  /** When we heard about it. */
+  recordedAt: string;
 }

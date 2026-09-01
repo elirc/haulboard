@@ -10,11 +10,18 @@ import { TrackingLinksService } from './links/tracking-links.service';
 import { CarrierPolling } from './polling/carrier-polling';
 import { PollCleanup } from './polling/poll-cleanup';
 import { TidewaterEventsService } from './polling/tidewater-events.service';
+import { TimelineController } from './timeline/timeline.controller';
+import { TimelineService } from './timeline/timeline.service';
 import { TrackingService } from './tracking.service';
 
 @Module({
   imports: [CarriersModule, ShipmentsModule],
-  controllers: [InboundWebhooksController, TrackingLinksController, PublicTrackingController],
+  controllers: [
+    InboundWebhooksController,
+    TrackingLinksController,
+    PublicTrackingController,
+    TimelineController,
+  ],
   providers: [
     TrackingService,
     InboundWebhooksService,
@@ -23,6 +30,7 @@ import { TrackingService } from './tracking.service';
     TidewaterEventsService,
     CarrierPolling,
     PollCleanup,
+    TimelineService,
   ],
   exports: [TrackingService],
 })
