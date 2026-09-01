@@ -3,7 +3,9 @@
 The systems of our customers read, create and cancel their shipments under `/public/v1`. The web app has its
 own API under `/api`, which can change with every release. Nobody outside should use it.
 
-In development, the public API is at `http://localhost:3400/public/v1`.
+In development, the public API is at `http://localhost:3400/public/v1`. A description for
+machines is at `/public/v1/openapi.json` (OpenAPI 3.1). It needs no key, and tools can make a
+client from it.
 
 ## Keys
 
@@ -237,6 +239,8 @@ Then `v2` starts next to `v1`:
   calls it.
 - `shipments-v1.int-spec.ts` compares whole answers. A new field means a new line there. When
   a line has to be changed or removed, it is a new version.
+- `openapi-v1.ts` describes every route, with the same zod schemas that check the requests.
+  `openapi-v1.int-spec.ts` fails when a route is missing there, or when an answer does not fit.
 - A new route needs `@ApiKeyAuth('read')` or `@ApiKeyAuth('write')` on the method. The guard
   sets the same `AuthContext` as a session, with the role `customer`, so the services check
   the account as usual.
