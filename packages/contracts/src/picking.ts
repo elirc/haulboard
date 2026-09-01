@@ -1,13 +1,10 @@
 import { z } from 'zod';
 import { idSchema, quantitySchema } from './items';
 import type { OrderPick } from './orders';
-import type { BinRef } from './warehouses';
 
 /** One stop of a picker: take these units from this bin. */
 export interface PickTask extends OrderPick {
   order: { id: string; reference: string };
-  /** Where the units went. Null until the task is done, or when there were none. */
-  packingBin: BinRef | null;
 }
 
 /** `POST /api/warehouses/:id/picks/next`. Null when there is nothing left to pick. */

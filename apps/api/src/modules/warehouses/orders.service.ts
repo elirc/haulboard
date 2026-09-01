@@ -21,6 +21,7 @@ import { containsText } from '../../platform/prisma/search';
 import { CustomersService } from '../customers/customers.service';
 import { ShipmentsService } from '../shipments/shipments.service';
 import { planPicks } from './pick-plan';
+import { binRef, skuRef } from './refs';
 import { SkusService } from './skus.service';
 import { StockService } from './stock.service';
 import { WarehousesService } from './warehouses.service';
@@ -28,8 +29,6 @@ import { WarehousesService } from './warehouses.service';
 const withWarehouse = {
   warehouse: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.OrderInclude;
-
-const skuRef = { id: true, code: true, name: true } satisfies Prisma.SkuSelect;
 
 const withLines = {
   ...withWarehouse,
@@ -44,7 +43,8 @@ const withLines = {
       sku: { select: skuRef },
       picks: {
         include: {
-          level: { select: { bin: { select: { id: true, code: true, zone: true, kind: true } } } },
+          level: { select: { bin: { select: binRef } } },
+          packingBin: { select: binRef },
         },
       },
     },
@@ -218,13 +218,14 @@ function toPackage({ lines, ...row }: DetailRow['packages'][number]): OrderPacka
 function toPicks({ lines }: DetailRow): OrderPick[] {
   return lines
     .flatMap(({ sku, picks }) =>
-      picks.map(({ id, quantity, status, pickedQuantity, level }) => ({
+      picks.map(({ id, quantity, status, pickedQuantity, level, packingBin }) => ({
         id,
         sku,
         bin: level.bin,
         quantity,
         status,
         pickedQuantity,
+        packingBin,
       })),
     )
     .sort((a, b) => a.bin.code.localeCompare(b.bin.code));

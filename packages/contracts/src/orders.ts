@@ -90,6 +90,8 @@ export interface OrderPick {
   status: PickStatus;
   /** Null until the task is done. */
   pickedQuantity: number | null;
+  /** Where the units went. Null until the task is done, or when there were none. */
+  packingBin: BinRef | null;
 }
 
 export interface OrderPackage {
