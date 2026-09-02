@@ -1,5 +1,7 @@
 import {
   errorV1Schema,
+  SERVICE_LEVELS_V1,
+  SHIPMENT_STATUSES_V1,
   shipmentDetailV1Schema,
   shipmentPageV1Schema,
   type ApiScope,
@@ -44,10 +46,10 @@ describe('the OpenAPI document of v1', () => {
     Object.entries(document.paths).flatMap(([path, methods]) =>
       Object.entries(methods).map(([method, operation]) => ({ path, method, operation })),
     );
-  const call = (method: string, path: string, key: string) => {
+  const call = (method: string, path: string, key?: string) => {
     const agent = t.anonymous();
     const request = method === 'get' ? agent.get(path) : agent.post(path);
-    return request.set('Authorization', `Bearer ${key}`);
+    return key ? request.set('Authorization', `Bearer ${key}`) : request;
   };
 
   it('has every route under /public/v1, and no other', () => {
@@ -64,12 +66,16 @@ describe('the OpenAPI document of v1', () => {
     expect(described.sort()).toEqual(routes.sort());
   });
 
-  it('names the scope that each route really asks for', async () => {
+  it('names the key and the scope that each route really asks for', async () => {
     const keys = { read: await newKey(['read']), write: await newKey(['write']) };
     for (const { method, path, operation } of operations()) {
-      const scope = operation.security[0]?.apiKey?.[0];
-      if (!scope) continue;
       const url = path.replace('{id}', randomUUID());
+      const scope = operation.security[0]?.apiKey?.[0];
+      if (!scope) {
+        await call(method, url).expect(200);
+        continue;
+      }
+      await call(method, url).expect(401);
       await call(method, url, keys[scope === 'read' ? 'write' : 'read']).expect(403);
       expect((await call(method, url, keys[scope])).status).not.toBe(403);
     }
@@ -85,12 +91,19 @@ describe('the OpenAPI document of v1', () => {
     expect([...names].sort()).toEqual(Object.keys(document.components.schemas).sort());
   });
 
-  it('leaves room in an answer for new fields, and none in a request', () => {
+  it('leaves room in an answer for new fields and values, and none in a request', () => {
     const { ShipmentDetail, NewShipment } = document.components.schemas;
     expect(ShipmentDetail).not.toHaveProperty('additionalProperties');
     expect(NewShipment).toMatchObject({
       additionalProperties: false,
       required: ['origin', 'destination', 'parcels'],
+      properties: { serviceLevel: { enum: [...SERVICE_LEVELS_V1] } },
+    });
+    for (const answer of ['ShipmentPage', 'ShipmentDetail', 'Error']) {
+      expect(JSON.stringify(document.components.schemas[answer])).not.toContain('"enum"');
+    }
+    expect(ShipmentDetail).toMatchObject({
+      properties: { status: { type: 'string', examples: [...SHIPMENT_STATUSES_V1] } },
     });
   });
 

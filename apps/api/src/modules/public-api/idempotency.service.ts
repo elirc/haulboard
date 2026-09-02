@@ -15,7 +15,7 @@ import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 /** Long enough for a system that stood still over a weekend. docs/public-api.md promises it. */
 const KEEP_MS = 7 * DAY_MS;
 
-const KEY_FORMAT = /^[\x21-\x7e]{1,100}$/;
+export const KEY_FORMAT = /^[\x21-\x7e]{1,100}$/;
 
 /** The `Idempotency-Key` header. A request without one is refused. */
 export const IdempotencyKey = createParamDecorator(

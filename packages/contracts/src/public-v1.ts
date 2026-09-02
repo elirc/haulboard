@@ -36,15 +36,15 @@ export const listShipmentsV1Schema = z
     limit: z.coerce.number().int().min(1).max(100).default(25),
     cursor: z.string().max(200).optional(),
     status: z.enum(SHIPMENT_STATUSES_V1).optional(),
-    /** Part of our reference or of the customer's own. Empty is no filter. */
     q: line
       .max(100)
       .transform((text) => text || undefined)
-      .optional(),
-    /** Included. */
-    createdFrom: instant.optional(),
-    /** Not included. */
-    createdTo: instant.optional(),
+      .optional()
+      .describe('Part of our reference or of your own. Empty is no filter'),
+    createdFrom: instant.optional().describe('Included'),
+    createdTo: instant
+      .optional()
+      .describe('Not included, so that one day can end where the next one begins'),
   })
   .refine(
     ({ createdFrom, createdTo }) =>
@@ -101,6 +101,7 @@ export type CancelShipmentV1 = z.output<typeof cancelShipmentV1Schema>;
  */
 
 const time = z.iso.datetime();
+const status = z.enum(SHIPMENT_STATUSES_V1).describe('More values can be added');
 
 export const addressV1Schema = z.object({
   name: z.string(),
@@ -119,7 +120,7 @@ export const shipmentV1Schema = z.object({
   id: z.uuid(),
   reference: z.string().describe('Our number, such as SHP-00012345'),
   customerRef: z.string().nullable().describe('Your own number'),
-  status: z.enum(SHIPMENT_STATUSES_V1).describe('More values can be added'),
+  status,
   statusSince: time.describe('When the current status began'),
   serviceLevel: z.enum(SERVICE_LEVELS_V1).describe('More values can be added'),
   origin: addressV1Schema,
@@ -148,7 +149,7 @@ export const shipmentDetailV1Schema = shipmentV1Schema.extend({
         carrier: z.object({ id: z.string(), name: z.string() }),
         service: z.string().nullable(),
         trackingNumber: z.string().nullable(),
-        status: z.enum(SHIPMENT_STATUSES_V1),
+        status,
       }),
     )
     .describe('In travel order. Empty until the shipment is booked'),
@@ -165,7 +166,7 @@ export const shipmentDetailV1Schema = shipmentV1Schema.extend({
   history: z
     .array(
       z.object({
-        status: z.enum(SHIPMENT_STATUSES_V1),
+        status,
         occurredAt: time,
         reason: z.string().nullable(),
       }),
