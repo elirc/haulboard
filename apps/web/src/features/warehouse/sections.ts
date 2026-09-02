@@ -43,6 +43,22 @@ export const warehouseSections: Section[] = [
     ],
   },
   {
+    path: 'packing',
+    label: 'Packing',
+    group: 'Warehouse',
+    roles: ['warehouse'],
+    routes: [
+      {
+        index: true,
+        lazy: async () => ({ Component: (await import('./PackingPage')).PackingPage }),
+      },
+      {
+        path: ':id',
+        lazy: async () => ({ Component: (await import('./PackOrderPage')).PackOrderPage }),
+      },
+    ],
+  },
+  {
     path: 'stock',
     label: 'Stock',
     group: 'Warehouse',
