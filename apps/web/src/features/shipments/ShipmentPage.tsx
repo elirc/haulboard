@@ -29,8 +29,8 @@ import { formatDimensions, formatMoney, formatServiceLevel, formatWeight } from 
 import { useCurrentUser } from '../../session/session';
 import { CancelDialog, CONTACT_US } from './CancelDialog';
 import { ProblemDialog } from './ProblemDialog';
-import { ShipmentHistory } from './ShipmentHistory';
 import type { FromShipmentList } from './ShipmentsPage';
+import { ShipmentTimeline } from './ShipmentTimeline';
 import { TrackingLinkDialog } from './TrackingLinkDialog';
 import styles from './ShipmentPage.module.css';
 
@@ -138,8 +138,8 @@ export function ShipmentPage() {
             empty={<EmptyState title="No parcels" />}
           />
         </div>
-        <Card title="History">
-          <ShipmentHistory entries={shipment.history} />
+        <Card title="Timeline">
+          <ShipmentTimeline shipmentId={id} />
         </Card>
       </div>
 

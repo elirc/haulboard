@@ -2,7 +2,7 @@ import type { ShipmentDetail } from '@haulboard/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { failure, fakeApi, fakeAuth, person } from '../../../test/fake-api';
 import { renderApp } from '../../../test/render-app';
-import { leg, page, shipment } from '../../../test/shipments';
+import { leg, page, shipment, timelineEntry, timelineRoute } from '../../../test/shipments';
 import { formatDate } from '../../format';
 import { shipmentSections as sections } from './sections';
 
@@ -116,6 +116,7 @@ describe('the list of shipments', () => {
   it('comes back from a shipment with the same filters', async () => {
     fakeApi({
       ...fakeAuth(person('dispatcher')).routes,
+      ...timelineRoute,
       'GET /api/shipments': () => page([shipment()]),
       'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
     });
@@ -129,38 +130,55 @@ describe('the list of shipments', () => {
 });
 
 describe('one shipment', () => {
-  const open = (role: Parameters<typeof person>[0], value: ShipmentDetail) => {
+  const open = (
+    role: Parameters<typeof person>[0],
+    value: ShipmentDetail,
+    timeline = [timelineEntry()],
+  ) => {
     fakeApi({
       ...fakeAuth(person(role)).routes,
       'GET /api/shipments/shipment-1': () => ({ body: value }),
+      'GET /api/shipments/shipment-1/timeline': () => ({ body: timeline }),
     });
     return renderApp({ path: '/shipments/shipment-1', sections });
   };
 
-  it('shows the route, the parcels and the history, newest first', async () => {
+  it('shows the route and the parcels', async () => {
     open('billing', shipment());
     expect(await screen.findByText('Test Warehouse')).toBeInTheDocument();
     expect(screen.getByText('Test Shop')).toBeInTheDocument();
     expect(screen.getByText('$42.50')).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Pans 12.4 kg 60 × 40 × 30 cm/ })).toBeInTheDocument();
+  });
 
-    const history = screen.getByRole('region', { name: 'History' });
-    const entries = within(history).getAllByRole('listitem');
+  it('shows what happened, newest first, with what the carriers scanned', async () => {
+    const carrier = { source: 'carrier:test' as const, recordedAt: '2026-07-02T15:00:00.000Z' };
+    open('customer', shipment({ status: 'picked_up' }), [
+      timelineEntry(),
+      timelineEntry({ ...carrier, id: 'status-2', status: 'picked_up', place: 'Portland, OR' }),
+      timelineEntry({ ...carrier, id: 'scan-3', status: null, text: 'Left the depot' }),
+      timelineEntry({ id: 'scan-4', status: null, source: 'carrier:test' }),
+    ]);
+    const timeline = await screen.findByRole('region', { name: 'Timeline' });
+    const entries = await within(timeline).findAllByRole('listitem');
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      expect.stringMatching(/^Booked/),
-      expect.stringMatching(/^Created/),
+      expect.stringMatching(/^Scanned.*By the carrier$/),
+      expect.stringMatching(/^Left the depot.*By the carrier, reported /),
+      expect.stringMatching(/^Picked up.*, Portland, ORBy the carrier, reported /),
+      expect.stringMatching(/^Created.*By the customer or our staff$/),
     ]);
   });
 
-  it('says when a report came in late', async () => {
-    const [created] = shipment().history;
-    const late = {
-      ...created!,
-      source: 'carrier:test' as const,
-      recordedAt: '2026-07-02T15:00:00Z',
-    };
-    open('dispatcher', shipment({ history: [late] }));
-    expect(await screen.findByText(/^By the carrier, reported/)).toBeInTheDocument();
+  it('keeps the rest of the page when the timeline cannot be loaded', async () => {
+    fakeApi({
+      ...fakeAuth(person('customer')).routes,
+      'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
+      'GET /api/shipments/shipment-1/timeline': () => failure(500, 'internal', 'Try again later'),
+    });
+    renderApp({ path: '/shipments/shipment-1', sections });
+    const timeline = await screen.findByRole('region', { name: 'Timeline' });
+    expect(await within(timeline).findByRole('alert')).toHaveTextContent('Try again later');
+    expect(screen.getByText('Test Warehouse')).toBeInTheDocument();
   });
 
   it.each([
@@ -185,6 +203,7 @@ describe('one shipment', () => {
   it('explains an unknown shipment', async () => {
     fakeApi({
       ...fakeAuth(person('customer')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => failure(404, 'not_found', 'Shipment not found'),
     });
     renderApp({ path: '/shipments/shipment-1', sections });
@@ -205,6 +224,7 @@ describe('cancelling', () => {
     let sent: unknown;
     fakeApi({
       ...fakeAuth(person('customer')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: current }),
       'POST /api/shipments/shipment-1/cancel': ({ body }) => {
         sent = body;
@@ -230,6 +250,7 @@ describe('cancelling', () => {
   ] as const)('tells a %s about the fee when a shipment %s', async (role, _, one, text) => {
     fakeApi({
       ...fakeAuth(person(role)).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: shipment({ legs: [one] }) }),
     });
     const { user } = renderApp({ path: '/shipments/shipment-1', sections });
@@ -243,6 +264,7 @@ describe('cancelling', () => {
     let current = shipment({ legs: [leg(null)] });
     fakeApi({
       ...fakeAuth(person('customer')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: current }),
     });
     const { user } = renderApp({ path: '/shipments/shipment-1', sections });
@@ -256,6 +278,7 @@ describe('cancelling', () => {
     let current = shipment();
     fakeApi({
       ...fakeAuth(person('customer')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: current }),
       'POST /api/shipments/shipment-1/cancel': () => {
         current = shipment({ status: 'picked_up' });
@@ -284,6 +307,7 @@ describe('the tracking link', () => {
   it('is made, copied and turned off', async () => {
     const calls = fakeApi({
       ...fakeAuth(person('customer')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
       [`GET ${PATH}`]: () => ({ body: { link: null } }),
       [`POST ${PATH}`]: () => ({ body: { url: URL, createdAt: '2026-08-11T10:00:00.000Z' } }),
@@ -319,6 +343,7 @@ describe('the tracking link', () => {
   it('is not offered to roles that cannot make one', async () => {
     fakeApi({
       ...fakeAuth(person('billing')).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: shipment() }),
     });
     renderApp({ path: '/shipments/shipment-1', sections });

@@ -16,7 +16,7 @@ import {
 } from '../../../components';
 import { useCurrentUser } from '../../../session/session';
 import { CancelDialog } from '../CancelDialog';
-import { sourceLabel } from '../ShipmentHistory';
+import { sourceLabel } from '../ShipmentTimeline';
 import styles from '../ShipmentPage.module.css';
 import { AssignDialog } from './AssignDialog';
 import type { FromExceptionList } from './ExceptionsPage';
