@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "migrate": "prisma migrate deploy",
     "migrate:dev": "prisma migrate dev",
-    "seed": "node dist/seed/index.js"
+    "seed": "node dist/seed/index.js",
+    "seed:volume": "node dist/volume/index.js"
   },
   "dependencies": {
     "@haulboard/contracts": "workspace:*",
