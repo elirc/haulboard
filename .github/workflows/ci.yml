@@ -57,6 +57,12 @@ jobs:
           --from-config-datasource --to-schema prisma/schema --exit-code
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+      - name: Fill another database with one percent of the volume seed
+        run: |
+          psql "$TEST_DATABASE_URL" --command 'CREATE DATABASE haulboard_volume'
+          pnpm db:migrate && pnpm db:seed && pnpm db:seed:volume --scale 0.01
+        env:
+          DATABASE_URL: postgresql://haulboard:haulboard@localhost:5470/haulboard_volume
 
   compose:
     runs-on: ubuntu-latest

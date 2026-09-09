@@ -1,0 +1,50 @@
+# Fills a database with a year of work and prints how many rows, how long and how large.
+# By hand in the Actions tab, and for every pull request that changes the seed.
+name: volume
+
+on:
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: 1 is 500,000 shipments
+        default: '1'
+      seed:
+        description: Another number gives other data
+        default: '1'
+  pull_request:
+    paths:
+      - packages/db/src/volume/**
+      - .github/workflows/volume.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: volume-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: haulboard
+          POSTGRES_PASSWORD: haulboard
+          POSTGRES_DB: haulboard
+        ports: ['5470:5432']
+        options: >-
+          --shm-size 1g
+          --health-cmd "pg_isready -U haulboard" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://haulboard:haulboard@localhost:5470/haulboard
+      SCALE: ${{ inputs.scale || '1' }}
+      SEED: ${{ inputs.seed || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm run build:packages
+      - run: pnpm db:migrate && pnpm db:seed
+      - run: pnpm db:seed:volume --scale "$SCALE" --seed "$SEED"
