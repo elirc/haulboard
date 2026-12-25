@@ -1,11 +1,9 @@
 import { createPrismaClient, hashPassword } from '../index';
+import { DEV_PASSWORD } from './dev-password';
 import { seedDriverDay } from './driver-day';
 import { seedFleet } from './fleet';
 import { seedDefaultRateCard } from './rate-cards';
 import { seedWarehouses } from './warehouses';
-
-/** Local logins. Every account uses this password. */
-export const DEV_PASSWORD = 'haulboard-dev';
 
 const CARRIERS = [
   { id: 'pronghorn', name: 'Pronghorn Express' },

@@ -17,6 +17,7 @@
     "test:int": "pnpm -r --workspace-concurrency=1 run test:int",
     "db:migrate": "pnpm --filter @haulboard/db run migrate",
     "db:seed": "pnpm --filter @haulboard/db run seed",
+    "db:seed:volume": "pnpm --filter @haulboard/db run seed:volume",
     "dev": "pnpm --parallel --filter \"./apps/**\" run dev"
   },
   "devDependencies": {
