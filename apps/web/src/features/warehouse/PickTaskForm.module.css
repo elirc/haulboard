@@ -1,0 +1,39 @@
+.task {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+/* Somebody reads this at arm's length, while walking. */
+.bin {
+  font-size: calc(2 * var(--text-xl));
+}
+
+.take {
+  font-size: var(--text-xl);
+}
+
+.about {
+  color: var(--ink-soft);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+  max-width: 40rem;
+}
+
+.buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* With a thumb, and often with a glove. */
+@media (max-width: 40rem) {
+  .buttons {
+    flex-direction: column;
+  }
+}

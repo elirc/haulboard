@@ -226,16 +226,30 @@ test('billing staff look at the invoices of everybody', async ({ page }) => {
   await picture(page, 'invoice-billing');
 });
 
+/** Reads and writes for whoever is signed in, for what a test needs before it starts. */
+function apiOf(page: Page, baseURL: string) {
+  const headers = { origin: new URL(baseURL).origin };
+  return {
+    find: async (path: string) => {
+      const { items } = await (await page.request.get(path)).json();
+      return items as Record<string, string>[];
+    },
+    post: async (path: string, data?: object) => {
+      const answer = await page.request.post(path, { headers, data });
+      expect(answer.ok(), await answer.text()).toBe(true);
+      return (await answer.json()) as { id: string; reference: string };
+    },
+  };
+}
+
 /**
  * Announces goods of Fernwood for Chicago, as whoever is signed in. The items are new, so that
  * every run finds the same thing.
  */
 async function announceGoods(page: Page, baseURL: string, run: string): Promise<string> {
-  const headers = { origin: new URL(baseURL).origin };
-  const get = async (path: string): Promise<{ items: Record<string, string>[] }> =>
-    (await page.request.get(path)).json();
-  const [mug] = (await get('/api/skus?q=MUG-BLUE')).items;
-  const chicago = (await get('/api/warehouses')).items.find(({ code }) => code === 'CHI1');
+  const { find, post } = apiOf(page, baseURL);
+  const [mug] = await find('/api/skus?q=MUG-BLUE');
+  const chicago = (await find('/api/warehouses')).find(({ code }) => code === 'CHI1');
   const { customerId } = mug!;
 
   const lines: object[] = [];
@@ -244,20 +258,32 @@ async function announceGoods(page: Page, baseURL: string, run: string): Promise<
     [`LADLE-${run}`, 'Soup ladle, steel', 120],
     [`TRAY-${run}`, 'Serving tray, beech', null],
   ] as const) {
-    const answer = await page.request.post('/api/skus', {
-      headers,
-      data: { customerId, code, name },
-    });
-    expect(answer.status(), await answer.text()).toBe(201);
-    const { id: skuId } = (await answer.json()) as { id: string };
+    const { id: skuId } = await post('/api/skus', { customerId, code, name });
     if (expectedQuantity) lines.push({ skuId, expectedQuantity });
   }
-  const answer = await page.request.post('/api/receipts', {
-    headers,
-    data: { customerId, warehouseId: chicago!.id, customerRef: `PO-${run}`, lines },
+  const customerRef = `PO-${run}`;
+  const receipt = { customerId, warehouseId: chicago!.id, customerRef, lines };
+  return (await post('/api/receipts', receipt)).reference;
+}
+
+/** Six mugs and three pans, reserved in Chicago. Returns the reference of the order. */
+async function placeOrder(page: Page, baseURL: string): Promise<string> {
+  const { find, post } = apiOf(page, baseURL);
+  const [mug] = await find('/api/skus?q=MUG-BLUE');
+  const [pan] = await find('/api/skus?q=PAN-28');
+  const chicago = (await find('/api/warehouses')).find(({ code }) => code === 'CHI1');
+  const { id, reference } = await post('/api/orders', {
+    customerId: mug!.customerId,
+    warehouseId: chicago!.id,
+    customerRef: 'SHOP-2291',
+    serviceLevel: 'express',
+    shipTo: shop,
+    lines: [
+      { skuId: mug!.id, quantity: 6 },
+      { skuId: pan!.id, quantity: 3 },
+    ],
   });
-  expect(answer.status(), await answer.text()).toBe(201);
-  const { reference } = (await answer.json()) as { reference: string };
+  await post(`/api/orders/${id}/allocate`);
   return reference;
 }
 
@@ -334,6 +360,54 @@ test('goods arrive, get counted and go to a shelf', async ({ page, baseURL }) =>
   await page.getByRole('button', { name: 'Export CSV' }).click();
   expect((await file).suggestedFilename()).toBe('movements-CHI1.csv');
   await picture(page, 'movements');
+});
+
+test('an order is picked and packed', async ({ page, baseURL }) => {
+  const dialog = page.getByRole('dialog');
+  const inPackage = (number: number) => page.getByRole('region', { name: `Package ${number}` });
+  await signIn(page, WAREHOUSE, '/picking');
+  await page.getByRole('combobox', { name: 'Warehouse' }).selectOption('CHI1 Chicago');
+  const reference = await placeOrder(page, baseURL!);
+  await picture(page, 'picking-start');
+
+  await page.getByRole('button', { name: 'Get the next task' }).click();
+  await expect(page.getByText(`Stoneware mug, blue, for order ${reference}`)).toBeVisible();
+  await picture(page, 'picking');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('6 of MUG-BLUE picked')).toBeVisible();
+  await expect(page.getByText(`Frying pan, 28 cm, for order ${reference}`)).toBeVisible();
+  await page.getByLabel('Picked').fill('2');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog.getByText('Only 2 of 3?')).toBeVisible();
+  await picture(page, 'picking-short', { wholePage: false });
+  await dialog.getByRole('button', { name: 'Yes, that is all' }).click();
+  await expect(page.getByText('Nothing left to pick')).toBeVisible();
+  await picture(page, 'picking-nothing-left');
+
+  await page.goto('/packing');
+  await expect(page.getByRole('link', { name: reference })).toBeVisible();
+  await picture(page, 'packing');
+  await page.getByRole('link', { name: reference }).click();
+  await expect(page.getByText('The goods are at PACK-1.')).toBeVisible();
+  await picture(page, 'packing-order');
+
+  await inPackage(1).getByLabel('PAN-28').fill('1');
+  await expect(page.getByText('PAN-28: 2 picked, 1 packed')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a package' }).click();
+  await picture(page, 'packing-does-not-add-up');
+  await inPackage(2).getByLabel('PAN-28').fill('1');
+  for (const [number, weight, length, width, height] of [
+    [1, '4.25', '40', '30', '30'],
+    [2, '1.8', '35', '35', '12.5'],
+  ] as const) {
+    await inPackage(number).getByLabel('Weight in kg').fill(weight);
+    await inPackage(number).getByLabel('Length in cm').fill(length);
+    await inPackage(number).getByLabel('Width in cm').fill(width);
+    await inPackage(number).getByLabel('Height in cm').fill(height);
+  }
+  await page.getByRole('button', { name: 'Everything is packed' }).click();
+  await expect(page.getByText('A dispatcher still has to book this.')).toBeVisible();
+  await picture(page, 'packing-packed');
 });
 
 test('a customer looks up the stock', async ({ page }) => {

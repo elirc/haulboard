@@ -88,7 +88,7 @@ describe('picking', () => {
     expect(await orderOf(orderId)).toMatchObject({
       status: 'picked',
       lines: [{ quantity: 8, pickedQuantity: 5 }],
-      picks: [{ quantity: 8, pickedQuantity: 5, status: 'done' }],
+      picks: [{ quantity: 8, pickedQuantity: 5, status: 'done', packingBin: { id: packing.id } }],
     });
     expect(await levelOf(skuId, binId)).toMatchObject({ onHand: 5, reserved: 0 });
     await picker
