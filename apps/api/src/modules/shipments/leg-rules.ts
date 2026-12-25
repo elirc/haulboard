@@ -118,3 +118,33 @@ export function shipmentStatusFromLegs(statuses: readonly ShipmentStatus[]): Shi
   // Reaching the end of an earlier leg is a hand-over, not a delivery.
   return index === active.length - 1 ? current : 'in_transit';
 }
+
+/** What decides where a leg goes on after a problem. */
+export interface LegToResume {
+  status: ShipmentStatus;
+  startedAt: Date | null;
+  carrierService: string | null;
+  trackingNumber: string | null;
+}
+
+/**
+ * The status of a leg once somebody has solved its problem. When the carrier or driver has
+ * the goods, they move on. Otherwise the leg waits for its pickup again.
+ */
+export function statusAfterProblem({ status, startedAt }: LegToResume): ShipmentStatus {
+  if (status !== 'exception') return status;
+  return startedAt ? 'in_transit' : 'booked';
+}
+
+/**
+ * What a shipment with an exception becomes when a person ends it, or null when that is not
+ * possible yet: a leg that has no label waits for a pickup that cannot come. Our own fleet
+ * has no service and needs no label.
+ */
+export function shipmentStatusAfterProblem(legs: readonly LegToResume[]): ShipmentStatus | null {
+  const hasNoLabel = legs.some(
+    (leg) =>
+      leg.status === 'exception' && !leg.startedAt && leg.carrierService && !leg.trackingNumber,
+  );
+  return hasNoLabel ? null : shipmentStatusFromLegs(legs.map(statusAfterProblem));
+}

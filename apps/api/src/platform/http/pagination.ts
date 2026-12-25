@@ -5,7 +5,7 @@ import { InvalidInputError } from './errors';
 const uuid = z.uuid();
 
 /**
- * Position in a list ordered by `createdAt` and then `id`, both descending.
+ * Position in a list ordered by `createdAt` and then `id`, both in the same direction.
  * The id breaks ties, so rows with the same time are neither lost nor repeated.
  */
 export interface Cursor {
@@ -24,12 +24,15 @@ export function decodeCursor(cursor: string): Cursor {
   return { createdAt, id };
 }
 
+/** Lists are newest first. A queue is the other way round: what waits longest comes first. */
+export type ListOrder = 'desc' | 'asc';
+
 /**
  * Prisma filter for the rows after the cursor, in a table with a uuid key. It sits
  * under `AND`, so it can be spread next to a filter that has an `OR` of its own.
  */
-export function afterCursor(cursor: string | undefined) {
-  return olderThan(cursor, (id) => {
+export function afterCursor(cursor: string | undefined, order: ListOrder = 'desc') {
+  return rowsAfter(cursor, order, (id) => {
     if (!uuid.safeParse(id).success) throw new InvalidInputError('Unknown cursor');
     return id;
   });
@@ -37,17 +40,18 @@ export function afterCursor(cursor: string | undefined) {
 
 /** The same for tables with a bigint key. */
 export function afterBigintCursor(cursor: string | undefined) {
-  return olderThan(cursor, (id) => {
+  return rowsAfter(cursor, 'desc', (id) => {
     if (!/^\d{1,18}$/.test(id)) throw new InvalidInputError('Unknown cursor');
     return BigInt(id);
   });
 }
 
-function olderThan<Id>(cursor: string | undefined, parseId: (id: string) => Id) {
+function rowsAfter<Id>(cursor: string | undefined, order: ListOrder, parseId: (id: string) => Id) {
   if (!cursor) return {};
   const { createdAt, id: rawId } = decodeCursor(cursor);
-  const id = parseId(rawId);
-  return { AND: [{ OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }] }] };
+  const after = <T>(value: T) => (order === 'asc' ? { gt: value } : { lt: value });
+  const id = after(parseId(rawId));
+  return { AND: [{ OR: [{ createdAt: after(createdAt) }, { createdAt, id }] }] };
 }
 
 /** Ask the database for `limit + 1` rows, then pass them here. */

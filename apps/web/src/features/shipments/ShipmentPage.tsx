@@ -1,12 +1,15 @@
 import {
   canCancel,
+  canTransition,
+  type ExceptionSummary,
+  type Page,
   type ParcelView,
   type ShipmentDetail,
   type ShipmentLegView,
 } from '@haulboard/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../../api/client';
 import {
   AddressLines,
@@ -25,6 +28,7 @@ import {
 import { formatDimensions, formatMoney, formatServiceLevel, formatWeight } from '../../format';
 import { useCurrentUser } from '../../session/session';
 import { CancelDialog, CONTACT_US } from './CancelDialog';
+import { ProblemDialog } from './ProblemDialog';
 import { ShipmentHistory } from './ShipmentHistory';
 import type { FromShipmentList } from './ShipmentsPage';
 import { TrackingLinkDialog } from './TrackingLinkDialog';
@@ -35,6 +39,7 @@ export function ShipmentPage() {
   const { role } = useCurrentUser();
   const [cancelling, setCancelling] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const from = useLocation().state as FromShipmentList | null;
   const back = { to: `/shipments${from?.search ?? ''}`, label: 'Shipments' };
 
@@ -56,8 +61,11 @@ export function ShipmentPage() {
   }
 
   const shipment = query.data;
-  const mayShare = role === 'customer' || role === 'dispatcher' || role === 'admin';
+  const isDispatcher = role === 'dispatcher' || role === 'admin';
+  const mayShare = role === 'customer' || isDispatcher;
   const mayCancel = canCancel(shipment.status, role);
+  const mayReport =
+    isDispatcher && canTransition(shipment.status, 'exception', { allowReopen: true });
   function askToCancel() {
     setCancelling(true);
     // The label may have been bought since the page was loaded, and that costs a fee.
@@ -69,11 +77,16 @@ export function ShipmentPage() {
         title={shipment.reference}
         back={back}
         actions={
-          (mayShare || mayCancel) && (
+          (mayShare || mayCancel || mayReport) && (
             <>
               {mayCancel && (
                 <Button variant="danger" onClick={askToCancel}>
                   Cancel shipment
+                </Button>
+              )}
+              {mayReport && (
+                <Button onClick={() => setReporting(true)}>
+                  {shipment.status === 'delivered' ? 'Reopen' : 'Report a problem'}
                 </Button>
               )}
               {mayShare && <Button onClick={() => setSharing(true)}>Tracking link</Button>}
@@ -85,6 +98,7 @@ export function ShipmentPage() {
         <DateTime value={shipment.statusOccurredAt} />
       </PageHeader>
       {shipment.status === 'exception' && role === 'customer' && <p>{CONTACT_US}</p>}
+      {shipment.status === 'exception' && isDispatcher && <OpenException shipmentId={id} />}
 
       <div className={styles.columns}>
         <div className={styles.main}>
@@ -130,8 +144,26 @@ export function ShipmentPage() {
       </div>
 
       {cancelling && <CancelDialog shipment={shipment} onClose={() => setCancelling(false)} />}
+      {reporting && <ProblemDialog shipment={shipment} onClose={() => setReporting(false)} />}
       {sharing && <TrackingLinkDialog shipment={shipment} onClose={() => setSharing(false)} />}
     </>
+  );
+}
+
+/** The way to the place where a dispatcher solves the problem. */
+function OpenException({ shipmentId }: { shipmentId: string }) {
+  const query = { shipmentId };
+  const { data } = useQuery({
+    queryKey: ['/api/exceptions', query],
+    queryFn: ({ signal }) => api.get<Page<ExceptionSummary>>('/api/exceptions', { query, signal }),
+  });
+  const exception = data?.items[0];
+  if (!exception) return null;
+  return (
+    <p>
+      <Link to={`/exceptions/${exception.id}`}>Solve the problem</Link>
+      {exception.assignee && ` (${exception.assignee.name} has it)`}
+    </p>
   );
 }
 

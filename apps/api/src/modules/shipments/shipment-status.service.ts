@@ -3,6 +3,7 @@ import {
   canTransition,
   isFinalStatus,
   type Address,
+  type ExceptionResolution,
   type ShipmentStatus,
   type StatusSource,
 } from '@haulboard/contracts';
@@ -18,8 +19,10 @@ import { EstimatesService } from './estimates/estimates.service';
 import {
   currentLegIndex,
   decideLeg,
+  shipmentStatusAfterProblem,
   shipmentStatusFromLegs,
   showsPickup,
+  statusAfterProblem,
   type LegDecision,
   type LegReport,
 } from './leg-rules';
@@ -65,12 +68,15 @@ interface Change {
  *   and impossible reports are normal, so it ignores them and says so.
  * - `setLegStatus()` is for a carrier that we ask, and that answers in batches. It takes the
  *   status as the caller gives it.
+ * - `resume()` ends an exception because a person solved the problem. The legs say where the
+ *   shipment goes on.
  * - `replaceLegs()` changes who moves the shipment, and leaves its status alone.
  * - `assertCanLeave()` changes nothing. It is the check before goods leave a warehouse.
  *
  * All of them take the caller's transaction and lock the shipment until it ends, so
  * changes to one shipment happen one after the other. Keep that transaction short, and do
- * not call a carrier inside it. The history row and the domain events are part of it.
+ * not call a carrier inside it. The history row and the domain events are part of it, and so
+ * is the row in `shipment_exceptions` that dispatchers work with.
  *
  * Decisions also go to the audit log, with the person who made them. Reports do not:
  * the history already says where each one came from.
@@ -150,9 +156,56 @@ export class ShipmentStatusService {
   }
 
   /**
+   * Lets a shipment go on after a person solved its problem. It takes the exception that they
+   * looked at, because a scan can have ended that one, and there can be a new one since.
+   * Throws ConflictError when it is not open any more (`exception_resolved`), and when the
+   * leg has no label to go on with (`label_missing`). Then it needs other legs first.
+   */
+  async resume(
+    tx: Tx,
+    caller: Caller,
+    { shipmentId, exceptionId }: { shipmentId: string; exceptionId: string },
+  ): Promise<void> {
+    const shipment = await this.lock(tx, caller, shipmentId);
+    const open = await tx.shipmentException.findFirst({
+      where: { id: exceptionId, shipmentId, resolvedAt: null },
+      select: { id: true },
+    });
+    if (!open) {
+      throw new ConflictError('This problem is already solved', 'exception_resolved', {
+        status: shipment.status,
+      });
+    }
+    const to = shipmentStatusAfterProblem(shipment.legs);
+    if (!to) {
+      throw new ConflictError(
+        'This leg has no label, so nobody can pick it up. Give the shipment other legs first',
+        'label_missing',
+      );
+    }
+
+    const now = new Date();
+    for (const leg of shipment.legs) {
+      const status = statusAfterProblem(leg);
+      if (status === leg.status) continue;
+      await tx.shipmentLeg.update({
+        where: { id: leg.id },
+        data: { status, statusOccurredAt: now },
+      });
+    }
+    await this.apply(tx, shipment, {
+      to,
+      occurredAt: now,
+      source: sourceOf(caller),
+      actorId: personId(caller),
+    });
+    await this.recordDecision(tx, caller, shipment, 'shipment.resumed', { to });
+  }
+
+  /**
    * Puts new legs, in travel order, in the place of the current ones. Possible from the
    * booking until the first pickup, otherwise ConflictError (`legs_fixed`). An exception
-   * stays until that pickup, as the status rules say.
+   * stays until somebody ends it, or until that pickup.
    *
    * The old legs are cancelled and kept. Their carriers know them by their sequence, so
    * the new ones count on from there.
@@ -206,7 +259,7 @@ export class ShipmentStatusService {
    * - `label_not_ready`: we have asked for the label of the first leg and wait for it.
    *
    * This asks the legs, because the status can be `exception` for too long. After a failed
-   * label, a dispatcher replaces the legs, and the status only changes with the pickup.
+   * label, a dispatcher replaces the legs, and that alone does not change the status.
    */
   async assertCanLeave(tx: Tx, caller: Caller, shipmentId: string): Promise<void> {
     const { status, legs } = await this.lock(tx, caller, shipmentId);
@@ -293,6 +346,8 @@ export class ShipmentStatusService {
     );
     if (to !== shipment.status) {
       await this.apply(tx, shipment, { to, occurredAt, source, reason, legId: leg.id });
+    } else if (status === 'exception') {
+      await this.updateException(tx, shipment.id, { ...report, legId: leg.id });
     }
     return to;
   }
@@ -364,7 +419,7 @@ export class ShipmentStatusService {
       data: {
         status: to,
         statusOccurredAt: occurredAt,
-        bookedAt: to === 'booked' ? occurredAt : undefined,
+        bookedAt: isBooking(shipment, to) ? occurredAt : undefined,
         // Reopening a delivered shipment clears it again.
         deliveredAt: to === 'delivered' ? occurredAt : null,
         // Always written, so that the old date does not stay when there is no new one.
@@ -382,7 +437,46 @@ export class ShipmentStatusService {
         occurredAt,
       },
     });
+    await this.trackException(tx, shipment, change);
     await this.publish(tx, shipment, change);
+  }
+
+  /**
+   * For dispatchers, each time that a shipment has the status `exception` is a row of its own.
+   * They see at once who has it, how long it waits, and how it ended.
+   */
+  private async trackException(tx: Tx, shipment: LockedShipment, change: Change): Promise<void> {
+    const { to, occurredAt, source, reason, legId, actorId } = change;
+    const { id: shipmentId, customerId } = shipment;
+    if (to === 'exception') {
+      await tx.shipmentException.create({
+        data: { shipmentId, customerId, legId, reason, source, occurredAt },
+      });
+    } else if (shipment.status === 'exception') {
+      await tx.shipmentException.updateMany({
+        where: { shipmentId, resolvedAt: null },
+        data: {
+          resolvedAt: new Date(),
+          resolvedById: actorId,
+          resolution: resolutionOf(change),
+        },
+      });
+    }
+  }
+
+  /**
+   * Another report while the problem is open, such as "going back to the sender" after "nobody
+   * was at home". The status stays, and the dispatcher needs the latest one.
+   */
+  private async updateException(
+    tx: Tx,
+    shipmentId: string,
+    { legId, reason, source, occurredAt }: Omit<Change, 'to'>,
+  ): Promise<void> {
+    await tx.shipmentException.updateMany({
+      where: { shipmentId, resolvedAt: null },
+      data: { legId, reason, source, occurredAt },
+    });
   }
 
   private recordDecision(
@@ -419,7 +513,7 @@ export class ShipmentStatusService {
       },
     });
 
-    if (to === 'booked') {
+    if (isBooking(shipment, to)) {
       await this.outbox.publish(tx, {
         ...common,
         type: 'shipment.booked',
@@ -471,6 +565,15 @@ function isAllowed(caller: Caller, from: ShipmentStatus, to: ShipmentStatus): bo
 /** When somebody first had the goods of this leg, as far as we know after this report. */
 function startOf(leg: ShipmentLeg, report: LegReport): Date | null {
   return leg.startedAt ?? (showsPickup(report) ? report.occurredAt : null);
+}
+
+/** A shipment also becomes `booked` when a problem before the pickup is solved. */
+const isBooking = ({ status: from }: Shipment, to: ShipmentStatus): boolean =>
+  from === 'created' && to === 'booked';
+
+function resolutionOf({ to, source }: Change): ExceptionResolution {
+  if (to === 'cancelled') return 'cancelled';
+  return source === 'user' ? 'resumed' : 'moved_on';
 }
 
 function sourceOf(caller: Caller): StatusSource {

@@ -7,7 +7,7 @@ for its tables.
 | --- | --- | --- | --- |
 | Identity | `identity` | users, sessions, roles, set-password links | messages |
 | Customers | `customers` | customers, addresses | identity |
-| Shipments | `shipments` | quotes, shipments, legs, parcels, status history | customers, carriers, prices from billing |
+| Shipments | `shipments` | quotes, shipments, legs, parcels, status history, exceptions | customers, carriers, identity, prices from billing |
 | Warehouses | `warehouses` | warehouses, bins, SKUs, stock, receipts, orders, picks, packages | customers, shipments |
 | Fleet | `fleet` | vehicles, drivers, routes, stops, proof of delivery | shipments, warehouses, identity |
 | Carriers | `carriers` | carrier accounts, labels, call log | none |
@@ -23,6 +23,7 @@ for its tables.
 ```mermaid
 flowchart TD
   Identity --> Customers
+  Identity --> Shipments
   Identity --> Notifications
   Identity --> Audit
   Messages --> Identity

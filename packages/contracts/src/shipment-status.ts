@@ -13,6 +13,10 @@ export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 /** Who said so. Carriers are named: `carrier:pronghorn`. */
 export type StatusSource = `carrier:${string}` | 'driver' | 'user' | 'api' | 'system';
 
+/**
+ * What a report or a decision can do. One step is not in it: when a dispatcher solves a
+ * problem, the legs say where the shipment goes on, and before the pickup that is `booked`.
+ */
 const TRANSITIONS: Record<ShipmentStatus, readonly ShipmentStatus[]> = {
   created: ['booked', 'cancelled'],
   booked: ['picked_up', 'cancelled', 'exception'],

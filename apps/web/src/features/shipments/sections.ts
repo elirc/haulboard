@@ -17,4 +17,24 @@ export const shipmentSections: Section[] = [
       },
     ],
   },
+  {
+    path: 'exceptions',
+    label: 'Exceptions',
+    group: 'Shipping',
+    roles: ['dispatcher'],
+    routes: [
+      {
+        index: true,
+        lazy: async () => ({
+          Component: (await import('./exceptions/ExceptionsPage')).ExceptionsPage,
+        }),
+      },
+      {
+        path: ':id',
+        lazy: async () => ({
+          Component: (await import('./exceptions/ExceptionPage')).ExceptionPage,
+        }),
+      },
+    ],
+  },
 ];
