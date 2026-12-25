@@ -5,15 +5,14 @@ import type { Caller } from '../../platform/auth/auth-context';
 import { scopeToTenant } from '../../platform/auth/tenant';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../platform/http/errors';
 import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
+import { binRef, skuRef } from './refs';
 import { StockService } from './stock.service';
 import { WarehousesService } from './warehouses.service';
-
-const binRef = { id: true, code: true, zone: true, kind: true } satisfies Prisma.BinSelect;
 
 const withPlaces = {
   line: {
     select: {
-      sku: { select: { id: true, code: true, name: true } },
+      sku: { select: skuRef },
       order: { select: { id: true, reference: true, warehouseId: true } },
     },
   },

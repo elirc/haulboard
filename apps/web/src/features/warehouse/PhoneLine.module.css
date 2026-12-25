@@ -1,0 +1,12 @@
+.line {
+  display: none;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+/* The width at which tables leave out their wide columns. */
+@media (max-width: 40rem) {
+  .line {
+    display: block;
+  }
+}

@@ -30,6 +30,14 @@ export function formatMoney(cents: number, currency: string): string {
   return new Intl.NumberFormat(LOCALE, { style: 'currency', currency }).format(cents / 100);
 }
 
+const count = new Intl.NumberFormat(LOCALE);
+const change = new Intl.NumberFormat(LOCALE, { signDisplay: 'exceptZero' });
+
+/** `1,200` units. */
+export const formatCount = (units: number) => count.format(units);
+/** `+24` or `-3`, for what came and went. */
+export const formatChange = (units: number) => change.format(units);
+
 const SERVICE_LEVELS: Record<ServiceLevel, string> = {
   economy: 'Economy',
   standard: 'Standard',

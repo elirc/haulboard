@@ -2,6 +2,7 @@ import { customerSections } from '../features/customers/sections';
 import { driverSections } from '../features/driver/sections';
 import { invoiceSections } from '../features/invoices/sections';
 import { shipmentSections } from '../features/shipments/sections';
+import { warehouseSections } from '../features/warehouse/sections';
 import type { Section } from './section';
 
 /**
@@ -12,6 +13,7 @@ import type { Section } from './section';
 export const sections: Section[] = [
   ...shipmentSections,
   ...customerSections,
+  ...warehouseSections,
   ...invoiceSections,
   ...driverSections,
 ];
