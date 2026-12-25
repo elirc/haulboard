@@ -2,7 +2,7 @@ import type { ExceptionDetail, ShipmentStatus } from '@haulboard/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { failure, fakeApi, fakeAuth, person } from '../../../../test/fake-api';
 import { renderApp } from '../../../../test/render-app';
-import { page, shipment } from '../../../../test/shipments';
+import { page, shipment, timelineRoute } from '../../../../test/shipments';
 import { shipmentSections as sections } from '../sections';
 
 const dana = person('dispatcher', 'Dana');
@@ -202,6 +202,7 @@ describe('a problem that nobody reported', () => {
     const server = { status, sent: undefined as unknown };
     fakeApi({
       ...fakeAuth(person(role)).routes,
+      ...timelineRoute,
       'GET /api/shipments/shipment-1': () => ({ body: shipment({ status: server.status }) }),
       'POST /api/shipments/shipment-1/exceptions': ({ body }) => {
         server.sent = body;

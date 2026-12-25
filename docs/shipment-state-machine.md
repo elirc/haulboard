@@ -123,6 +123,13 @@ It ends together with the status, so a shipment has at most one that is open:
   `label_missing`, until a dispatcher has given the shipment other legs.
 - **Notes** are for our staff. Customers read the reason of an exception word for word.
 
+## The timeline
+
+The page of a shipment shows `GET /api/shipments/:id/timeline`: the status history and the
+tracking events in one list, sorted by when they happened. A carrier event and the status that
+came from it are one entry, with the place of the scan. An event that did not change the status
+is an entry of its own, so late scans are there too.
+
 ## The estimated date
 
 `estimated_at` is when the shipment will probably arrive: the time of its current status, and

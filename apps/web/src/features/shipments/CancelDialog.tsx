@@ -87,7 +87,7 @@ export function CancelDialog({ shipment, onClose }: CancelDialogProps) {
           label="Reason (optional)"
           name="reason"
           maxLength={500}
-          hint="It appears in the history"
+          hint="It appears in the timeline"
         />
       </form>
     </Dialog>

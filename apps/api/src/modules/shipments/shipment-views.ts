@@ -3,10 +3,11 @@ import type {
   CustomerRef,
   EventPlace,
   ShipmentDetail,
+  ShipmentHistoryEntry,
   ShipmentSummary,
   StatusSource,
 } from '@haulboard/contracts';
-import type { Prisma } from '@haulboard/db';
+import type { Prisma, ShipmentStatusHistory } from '@haulboard/db';
 
 export const summaryFields = {
   id: true,
@@ -96,14 +97,18 @@ export function toDetail(row: DetailRow, customer: CustomerRef): ShipmentDetail 
       heightMm,
       description,
     })),
-    history: row.history.map((entry) => ({
-      id: entry.id.toString(),
-      from: entry.fromStatus,
-      to: entry.toStatus,
-      source: entry.source as StatusSource,
-      reason: entry.reason,
-      occurredAt: entry.occurredAt.toISOString(),
-      recordedAt: entry.recordedAt.toISOString(),
-    })),
+    history: row.history.map(toHistoryEntry),
+  };
+}
+
+export function toHistoryEntry(row: ShipmentStatusHistory): ShipmentHistoryEntry {
+  return {
+    id: row.id.toString(),
+    from: row.fromStatus,
+    to: row.toStatus,
+    source: row.source as StatusSource,
+    reason: row.reason,
+    occurredAt: row.occurredAt.toISOString(),
+    recordedAt: row.recordedAt.toISOString(),
   };
 }

@@ -3,6 +3,7 @@ import type {
   ListShipmentsQuery,
   Page,
   ShipmentDetail,
+  ShipmentHistoryEntry,
   ShipmentSummary,
 } from '@haulboard/contracts';
 import type { Prisma, Shipment } from '@haulboard/db';
@@ -15,7 +16,7 @@ import { PrismaService, type Tx } from '../../platform/prisma/prisma.service';
 import { containsText } from '../../platform/prisma/search';
 import { CustomersService } from '../customers/customers.service';
 import { ShipmentStatusService } from './shipment-status.service';
-import { detailFields, summaryFields, toDetail, toSummary } from './shipment-views';
+import { detailFields, summaryFields, toDetail, toHistoryEntry, toSummary } from './shipment-views';
 
 /** What was agreed before the shipment existed, when it comes from a quote. */
 export type AgreedTerms = Pick<
@@ -113,6 +114,15 @@ export class ShipmentsService {
     if (!row) throw new NotFoundError('Shipment');
     const customers = await this.customers.refs([row.customerId]);
     return toDetail(row, customers.get(row.customerId)!);
+  }
+
+  /** Every status that a shipment has had, in the order we heard of them. */
+  async history(shipmentId: string): Promise<ShipmentHistoryEntry[]> {
+    const rows = await this.prisma.client.shipmentStatusHistory.findMany({
+      where: { shipmentId },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map(toHistoryEntry);
   }
 
   async cancel(caller: Caller, id: string, reason?: string): Promise<ShipmentDetail> {

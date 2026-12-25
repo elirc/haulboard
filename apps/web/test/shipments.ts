@@ -1,4 +1,4 @@
-import type { ShipmentDetail, ShipmentLegView } from '@haulboard/contracts';
+import type { ShipmentDetail, ShipmentLegView, TimelineEntry } from '@haulboard/contracts';
 
 const place = (name: string, city: string) => ({
   name,
@@ -75,3 +75,19 @@ export const leg = (trackingNumber: string | null): ShipmentLegView => ({
 
 /** The answer of a list. */
 export const page = (items: unknown[]) => ({ body: { items, nextCursor: null } });
+
+export const timelineEntry = (changes: Partial<TimelineEntry> = {}): TimelineEntry => ({
+  id: 'status-1',
+  status: 'created',
+  text: null,
+  place: null,
+  source: 'user',
+  occurredAt: '2026-07-02T09:00:00.000Z',
+  recordedAt: '2026-07-02T09:00:00.000Z',
+  ...changes,
+});
+
+/** The page of a shipment asks for its timeline too. For tests about something else. */
+export const timelineRoute = {
+  'GET /api/shipments/shipment-1/timeline': () => ({ body: [timelineEntry()] }),
+};
